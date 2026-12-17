@@ -107,7 +107,6 @@ import com.buildose.android.data.ProductSortOption
 import com.buildose.android.data.ProductSpecItem
 import com.buildose.android.data.ProjectSummary
 import com.buildose.android.di.BuildoseApplication
-import com.buildose.android.ui.components.BuildoseBrandMark
 import com.buildose.android.ui.components.BuildoseCircleIconButton
 import com.buildose.android.ui.components.BuildoseEmptyState
 import com.buildose.android.ui.components.BuildoseErrorState
@@ -119,6 +118,7 @@ import com.buildose.android.ui.components.BuildoseSpecCard
 import com.buildose.android.ui.components.BuildoseStatusBadge
 import com.buildose.android.ui.components.BuildoseSwatchDot
 import com.buildose.android.ui.components.BuildoseTechSpecChip
+import com.buildose.android.ui.components.BuildoseWordmark
 import com.buildose.android.ui.components.LocalAnimatedVisibilityScope
 import com.buildose.android.ui.components.LocalSharedTransitionScope
 import com.buildose.android.ui.components.StatusTone
@@ -720,16 +720,9 @@ private fun HomeTopHeader(
     Row(
       modifier = Modifier.weight(1f),
       verticalAlignment = Alignment.CenterVertically,
-      horizontalArrangement = Arrangement.spacedBy(8.dp),
+      horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-      BuildoseBrandMark(size = 32.dp)
-      Text(
-        text = "Buildose",
-        style = MaterialTheme.typography.titleLarge,
-        fontWeight = FontWeight.Bold,
-        color = MaterialTheme.colorScheme.onSurface,
-        maxLines = 1,
-      )
+      BuildoseWordmark(height = 24.dp)
       Surface(
         onClick = onLocationClick,
         shape = CircleShape,

@@ -8,7 +8,7 @@ import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
@@ -50,11 +50,11 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -62,6 +62,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import coil.request.ImageRequest
+import com.buildose.android.R
 import com.buildose.android.ui.theme.BuildoseBandInk
 import com.buildose.android.ui.theme.BuildoseBandSurface
 import com.buildose.android.ui.theme.BuildoseBlueprintTeal
@@ -91,50 +92,38 @@ enum class StatusTone {
 }
 
 /**
- * Official Buildose geometric "B" mark on terracotta orange badge.
+ * Official Buildose squircle "B" badge mark.
  */
 @Composable
 fun BuildoseBrandMark(
   modifier: Modifier = Modifier,
   size: Dp = 32.dp,
 ) {
-  Surface(
+  Image(
+    painter = painterResource(id = R.drawable.buildose_mark),
+    contentDescription = "Buildose",
+    contentScale = ContentScale.Fit,
     modifier = modifier.size(size),
-    shape = RoundedCornerShape(8.dp),
-    color = BuildoseTerracotta,
-  ) {
-    Box(contentAlignment = Alignment.Center) {
-      Canvas(modifier = Modifier.size(size * 0.56f)) {
-        val sx = this.size.width / 24f
-        val sy = this.size.height / 24f
-        val path = Path().apply {
-          moveTo(5f * sx, 4.5f * sy)
-          lineTo(13.5f * sx, 4.5f * sy)
-          cubicTo(16.2f * sx, 4.5f * sy, 18f * sx, 6f * sy, 18f * sx, 8.3f * sy)
-          cubicTo(18f * sx, 9.8f * sy, 17.1f * sx, 11f * sy, 15.7f * sx, 11.5f * sy)
-          cubicTo(17.4f * sx, 12.1f * sy, 18.5f * sx, 13.5f * sy, 18.5f * sx, 15.4f * sy)
-          cubicTo(18.5f * sx, 18f * sy, 16.4f * sx, 19.5f * sy, 13.5f * sx, 19.5f * sy)
-          lineTo(5f * sx, 19.5f * sy)
-          lineTo(5f * sx, 10.5f * sy)
-          lineTo(12.8f * sx, 10.5f * sy)
-          cubicTo(13.9f * sx, 10.5f * sy, 14.6f * sx, 9.8f * sy, 14.6f * sx, 8.8f * sy)
-          cubicTo(14.6f * sx, 7.8f * sy, 13.9f * sx, 7.2f * sy, 12.8f * sx, 7.2f * sy)
-          lineTo(7.5f * sx, 7.2f * sy)
-          cubicTo(6.1f * sx, 7.2f * sy, 5f * sx, 6.1f * sy, 5f * sx, 4.5f * sy)
-          close()
+  )
+}
 
-          moveTo(8.2f * sx, 13.2f * sy)
-          lineTo(8.2f * sx, 16.6f * sy)
-          lineTo(13.1f * sx, 16.6f * sy)
-          cubicTo(14.3f * sx, 16.6f * sy, 15.1f * sx, 15.9f * sy, 15.1f * sx, 14.9f * sy)
-          cubicTo(15.1f * sx, 13.9f * sy, 14.3f * sx, 13.2f * sy, 13.1f * sx, 13.2f * sy)
-          lineTo(8.2f * sx, 13.2f * sy)
-          close()
-        }
-        drawPath(path = path, color = Color.White)
-      }
-    }
-  }
+/**
+ * Official Buildose horizontal squircle + wordmark lockup, adapting to light/dark backgrounds.
+ */
+@Composable
+fun BuildoseWordmark(
+  modifier: Modifier = Modifier,
+  height: Dp = 24.dp,
+  onDark: Boolean = isSystemInDarkTheme(),
+) {
+  Image(
+    painter = painterResource(
+      id = if (onDark) R.drawable.buildose_wordmark_dark else R.drawable.buildose_wordmark_light,
+    ),
+    contentDescription = "Buildose",
+    contentScale = ContentScale.Fit,
+    modifier = modifier.height(height),
+  )
 }
 
 /**

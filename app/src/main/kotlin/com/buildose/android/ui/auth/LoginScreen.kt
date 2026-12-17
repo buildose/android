@@ -26,7 +26,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.ArrowForward
 import androidx.compose.material.icons.rounded.Apartment
-import androidx.compose.material.icons.rounded.Architecture
 import androidx.compose.material.icons.rounded.ErrorOutline
 import androidx.compose.material.icons.rounded.LocalShipping
 import androidx.compose.material.icons.rounded.RequestQuote
@@ -49,7 +48,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
@@ -57,12 +55,12 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
-import com.buildose.android.R
 import com.buildose.android.auth.AuthRepository
 import com.buildose.android.di.BuildoseApplication
 import com.buildose.android.ui.components.BuildoseCircleIconButton
 import com.buildose.android.ui.components.BuildoseHeroBand
 import com.buildose.android.ui.components.BuildoseSpecCard
+import com.buildose.android.ui.components.BuildoseWordmark
 import com.buildose.android.ui.theme.BuildoseAccentDecorative
 import com.buildose.android.ui.theme.BuildoseBandInk
 import com.buildose.android.ui.theme.BuildoseBandMute
@@ -165,37 +163,16 @@ internal fun LoginScreenContent(
           modifier = Modifier.padding(28.dp),
           verticalArrangement = Arrangement.spacedBy(18.dp),
         ) {
-          Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(14.dp),
-          ) {
-            Surface(
-              modifier = Modifier.size(54.dp),
-              shape = RoundedCornerShape(14.dp),
-              color = BuildoseAccentDecorative,
-              contentColor = Color(0xFF141416),
-            ) {
-              Box(contentAlignment = Alignment.Center) {
-                Icon(
-                  imageVector = Icons.Rounded.Architecture,
-                  contentDescription = null,
-                  modifier = Modifier.size(28.dp),
-                )
-              }
-            }
-            Column {
-              Text(
-                text = stringResource(R.string.app_name),
-                style = MaterialTheme.typography.headlineMedium,
-                fontWeight = FontWeight.Bold,
-                color = BuildoseBandInk,
-              )
-              Text(
-                text = "Construction Materials Platform",
-                style = MaterialTheme.typography.bodySmall,
-                color = BuildoseBandMute,
-              )
-            }
+          Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            BuildoseWordmark(
+              height = 34.dp,
+              onDark = true,
+            )
+            Text(
+              text = "Construction Materials Platform",
+              style = MaterialTheme.typography.bodySmall,
+              color = BuildoseBandMute,
+            )
           }
 
           Text(
