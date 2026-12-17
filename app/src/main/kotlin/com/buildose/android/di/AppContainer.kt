@@ -7,6 +7,7 @@ import coil.ImageLoaderFactory
 import coil.disk.DiskCache
 import coil.memory.MemoryCache
 import com.apollographql.apollo.ApolloClient
+import com.buildose.android.BuildConfig
 import com.buildose.android.auth.AuthRepository
 import com.buildose.android.data.AccountRepository
 import com.buildose.android.data.CatalogRepository
@@ -18,6 +19,7 @@ import com.buildose.android.data.TokenRepository
 import com.buildose.android.data.TokenRepositoryImpl
 import com.buildose.android.graphql.ApolloClientProvider
 import okhttp3.OkHttpClient
+import timber.log.Timber
 
 class AppContainer(context: Context) {
 
@@ -39,6 +41,9 @@ class BuildoseApplication : Application(), ImageLoaderFactory {
 
   override fun onCreate() {
     super.onCreate()
+    if (BuildConfig.DEBUG) {
+      Timber.plant(Timber.DebugTree())
+    }
     instance = this
     container = AppContainer(this)
   }

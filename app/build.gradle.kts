@@ -96,6 +96,7 @@ dependencies {
   implementation(libs.okhttp)
   implementation(libs.okhttp.logging)
   implementation(libs.okio)
+  implementation(libs.timber)
 
   // GraphQL - Apollo Kotlin
   implementation(libs.apollo.runtime)

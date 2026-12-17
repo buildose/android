@@ -17,6 +17,7 @@ import okhttp3.Cache
 import okhttp3.Interceptor
 import okhttp3.OkHttpClient
 import okhttp3.logging.HttpLoggingInterceptor
+import timber.log.Timber
 import java.io.File
 import java.util.concurrent.TimeUnit
 
@@ -27,10 +28,18 @@ object ApolloClientProvider {
     tokenRepository: TokenRepository,
     okHttpClient: OkHttpClient
   ): ApolloClient {
-    val authedClient = okHttpClient.newBuilder()
+    val clientBuilder = okHttpClient.newBuilder()
       .addInterceptor(AuthInterceptor(tokenRepository))
-      .addInterceptor(HttpLoggingInterceptor().setLevel(HttpLoggingInterceptor.Level.BODY))
-      .build()
+    if (BuildConfig.DEBUG) {
+      val loggingInterceptor = HttpLoggingInterceptor { message ->
+        Timber.tag("OkHttp").d(message)
+      }.apply {
+        level = HttpLoggingInterceptor.Level.BODY
+        redactHeader("Authorization")
+      }
+      clientBuilder.addInterceptor(loggingInterceptor)
+    }
+    val authedClient = clientBuilder.build()
 
     return ApolloClient.Builder()
       .serverUrl(BuildConfig.GRAPHQL_ENDPOINT)
