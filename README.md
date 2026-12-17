@@ -1,3 +1,9 @@
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="app/src/main/res/drawable-nodpi/buildose_wordmark_dark.png">
+  <source media="(prefers-color-scheme: light)" srcset="app/src/main/res/drawable-nodpi/buildose_wordmark_light.png">
+  <img alt="Buildose" src="app/src/main/res/drawable-nodpi/buildose_wordmark_light.png" height="44">
+</picture>
+
 # Buildose Android
 
 [![License: FSL-1.1-Apache-2.0](https://img.shields.io/badge/License-FSL--1.1--Apache--2.0-orange.svg)](LICENSE)
@@ -10,10 +16,10 @@ Native Android application for **Buildose** — an architectural and constructio
 
 - **Home & Discovery Launchpad** — Editorial lookbook hero, PIN/city selector, 2-level architectural trade drilldown (`Category -> childCategories`), verified brands spotlight, featured material rail, saved shortlist shortcut, and live search.
 - **Material Catalog & Compare** — Debounced `productsSearch` across specifications, brands, and SKUs with sort options (`Relevance`, `Featured`, `Newest`, `Price`), `In Stock` and `Saved` filters, real SKU color swatches, technical spec chips, side-by-side Material Comparison modal, and 1-tap `+ BOQ` project pinning.
-- **Product Detail (PDP)** — Shared-element hero transition, swipeable image gallery with zoom preview, SKU swatch selector, technical specifications grid, downloadable specification sheets, dealer coverage, persistent bookmarks, and Add-to-BOQ modal sheet.
+- **Product Detail (PDP)** — Shared-element hero transition, SKU-specific swipeable gallery with zoom preview, swatch & variant selector with per-SKU technical specification overrides, downloadable specification sheets, dealer coverage, persistent bookmarks, and Add-to-BOQ modal sheet.
 - **Projects & BOQ Workspace** — Project overview, space-scoped documents/drawings, Bill of Quantities (BOQ) line-item quantity steppers (`+` / `-`), takeoff notes, and direct RFQ creation.
 - **Quotations (RFQs) & Orders Hub** — Unified Procurement Hub with dealer quote comparison, RFQ award tracking, order approval/rejection (`SplitButtonLayout`), and site dispatch/POD tracking.
-- **Security & Auth** — Doorkeeper OAuth 2.1 (Authorization Code + PKCE) with AES-256 encrypted token storage (`EncryptedSharedPreferences`), DataStore preferences persistence, Biometric support, and Credential Manager integration.
+- **Security & Auth** — Doorkeeper OAuth 2.1 (Authorization Code + PKCE) via **AppAuth-Android** and **Chrome Custom Tabs**, automatic `401` token refresh via OkHttp `Authenticator`, and **DataStore + Google Tink (`AES256_GCM`)** encrypted token storage backed by Android Keystore.
 
 ---
 
@@ -28,8 +34,9 @@ Native Android application for **Buildose** — an architectural and constructio
 | **Gradle / AGP** | Gradle `9.5.0` · AGP `9.1.0` |
 | **Kotlin / Compose** | Kotlin `2.2.20` · Compose BOM `2026.12.00` · Material 3 Expressive |
 | **Navigation** | Jetpack Navigation 3 (`androidx.navigation3`) |
-| **GraphQL / Networking** | Apollo Kotlin `4.4.4` (`https://buildose.com/graphql`) · OkHttp `4.12.0` |
-| **Images / Storage** | Coil `2.6.0` · DataStore Preferences `1.1.1` · Security Crypto `1.1.0` |
+| **GraphQL / Networking** | Apollo Kotlin `4.4.4` (`https://buildose.com/graphql`) · OkHttp `4.12.0` · `kotlinx.serialization` `1.7.3` · Timber `5.0.1` |
+| **Auth & Security** | AppAuth `0.11.1` · AndroidX Browser (Custom Tabs) `1.8.0` · Google Tink `1.16.0` · DataStore `1.1.1` |
+| **Images** | Coil `2.6.0` |
 
 ---
 
@@ -44,13 +51,16 @@ app/
     │   ├── graphql/
     │   │   ├── schema/buildose.graphqls     # GraphQL SDL synced with Rails backend
     │   │   └── queries/*.graphql            # Typed GraphQL queries & mutations
-    │   ├── res/font/                        # Bundled Red Hat Display & Commissioner fonts
+    │   ├── res/
+    │   │   ├── drawable-nodpi/              # Brand mark & light/dark horizontal wordmarks
+    │   │   ├── font/                        # Bundled Red Hat Display & Commissioner fonts
+    │   │   └── mipmap-*/                    # Adaptive & legacy Buildose launcher icons
     │   └── kotlin/com/buildose/android/
     │       ├── MainActivity.kt
     │       ├── Navigation.kt                # SharedTransitionLayout + NavDisplay
     │       ├── NavigationKeys.kt            # @Serializable NavKey routes
-    │       ├── auth/                        # OAuth 2.1 PKCE + encrypted token repository
-    │       ├── data/                        # Catalog, Projects, RFQs, Orders, Saved repositories
+    │       ├── auth/                        # AppAuth + Custom Tabs OAuth 2.1 PKCE repository
+    │       ├── data/                        # Catalog, Projects, RFQs, Orders, Saved & Tink Token repositories
     │       ├── di/                          # AppContainer + Coil ImageLoaderFactory
     │       ├── navigation/                  # Back-stack state & navigator
     │       └── ui/                          # home, catalog, projects, orders, rfqs, account, auth, components, theme
