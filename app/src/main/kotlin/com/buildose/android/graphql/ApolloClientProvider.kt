@@ -1,0 +1,85 @@
+package com.buildose.android.graphql
+
+import android.content.Context
+import com.apollographql.apollo.ApolloClient
+import com.apollographql.apollo.api.Adapter
+import com.apollographql.apollo.api.AnyAdapter
+import com.apollographql.apollo.api.CustomScalarAdapters
+import com.apollographql.apollo.api.json.JsonReader
+import com.apollographql.apollo.api.json.JsonWriter
+import com.apollographql.apollo.cache.http.httpCache
+import com.apollographql.apollo.network.okHttpClient
+import com.buildose.android.BuildConfig
+import com.buildose.android.data.TokenRepository
+import com.buildose.android.graphql.type.JSON
+import com.google.gson.Gson
+import okhttp3.Cache
+import okhttp3.Interceptor
+import okhttp3.OkHttpClient
+import okhttp3.logging.HttpLoggingInterceptor
+import java.io.File
+import java.util.concurrent.TimeUnit
+
+object ApolloClientProvider {
+
+  fun provideApolloClient(
+    context: Context,
+    tokenRepository: TokenRepository,
+    okHttpClient: OkHttpClient
+  ): ApolloClient {
+    val authedClient = okHttpClient.newBuilder()
+      .addInterceptor(AuthInterceptor(tokenRepository))
+      .addInterceptor(HttpLoggingInterceptor().setLevel(HttpLoggingInterceptor.Level.BODY))
+      .build()
+
+    return ApolloClient.Builder()
+      .serverUrl(BuildConfig.GRAPHQL_ENDPOINT)
+      .okHttpClient(authedClient)
+      .addCustomScalarAdapter(JSON.type, JsonStringScalarAdapter)
+      .httpCache(File(context.cacheDir, "apollo-http-cache"), 10L * 1024 * 1024)
+      .build()
+  }
+
+  private object JsonStringScalarAdapter : Adapter<String> {
+    private val gson = Gson()
+
+    override fun fromJson(reader: JsonReader, customScalarAdapters: CustomScalarAdapters): String {
+      return when (reader.peek()) {
+        JsonReader.Token.STRING -> reader.nextString().orEmpty()
+        else -> {
+          val value = AnyAdapter.fromJson(reader, customScalarAdapters)
+          gson.toJson(value)
+        }
+      }
+    }
+
+    override fun toJson(writer: JsonWriter, customScalarAdapters: CustomScalarAdapters, value: String) {
+      writer.value(value)
+    }
+  }
+
+  private class AuthInterceptor(private val tokenRepository: TokenRepository) : Interceptor {
+    override fun intercept(chain: Interceptor.Chain): okhttp3.Response {
+      val token = tokenRepository.getAccessToken()
+      val request = if (token != null) {
+        chain.request().newBuilder()
+          .addHeader("Authorization", "Bearer $token")
+          .build()
+      } else {
+        chain.request()
+      }
+      return chain.proceed(request)
+    }
+  }
+
+  fun provideOkHttpClient(context: Context): OkHttpClient {
+    val cacheDir = File(context.cacheDir, "okhttp-cache")
+    val cache = Cache(cacheDir, 10 * 1024 * 1024)
+    return OkHttpClient.Builder()
+      .cache(cache)
+      .connectTimeout(30, TimeUnit.SECONDS)
+      .readTimeout(30, TimeUnit.SECONDS)
+      .writeTimeout(30, TimeUnit.SECONDS)
+      .build()
+  }
+}

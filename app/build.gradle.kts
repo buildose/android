@@ -1,0 +1,139 @@
+plugins {
+  alias(libs.plugins.android.application)
+  alias(libs.plugins.compose.compiler)
+  alias(libs.plugins.kotlin.serialization)
+  alias(libs.plugins.apollo)
+}
+
+android {
+  namespace = "com.buildose.android"
+  compileSdk = 37
+  defaultConfig {
+    applicationId = "com.buildose.android"
+    minSdk = 24
+    targetSdk = 37
+    versionCode = 1
+    versionName = "1.0"
+    buildConfigField("String", "GRAPHQL_ENDPOINT", "\"https://buildose.com/graphql\"")
+    buildConfigField("String", "OAUTH_AUTHORIZE_URL", "\"https://buildose.com/oauth/authorize\"")
+    buildConfigField("String", "OAUTH_TOKEN_URL", "\"https://buildose.com/oauth/token\"")
+    buildConfigField("String", "OAUTH_REDIRECT_URI", "\"com.buildose.android://oauth2redirect\"")
+    buildConfigField("String", "OAUTH_CLIENT_ID", "\"FFdg1uFgio0sWKy4t7YRriWawr0_-FLjUjY9To341fM\"")
+  }
+
+  buildTypes {
+    release {
+      isMinifyEnabled = true
+      isShrinkResources = true
+      proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
+    }
+    debug {
+      isMinifyEnabled = false
+      isDebuggable = true
+    }
+  }
+  compileOptions {
+    sourceCompatibility = JavaVersion.VERSION_17
+    targetCompatibility = JavaVersion.VERSION_17
+  }
+  buildFeatures {
+    compose = true
+    aidl = false
+    buildConfig = true
+    shaders = false
+  }
+  packaging {
+    resources {
+      excludes += "/META-INF/{AL2.0,LGPL2.1}"
+    }
+  }
+}
+
+apollo {
+  service("service") {
+    packageName.set("com.buildose.android.graphql")
+    srcDir("src/main/graphql")
+    schemaFiles.from("src/main/graphql/schema/buildose.graphqls")
+    mapScalar("DateTime", "kotlin.String")
+    mapScalar("Date", "kotlin.String")
+    mapScalar("BigDecimal", "kotlin.String")
+    mapScalar("JSON", "kotlin.String")
+  }
+}
+
+kotlin {
+  jvmToolchain(17)
+}
+
+dependencies {
+  val composeBom = platform(libs.androidx.compose.bom)
+  implementation(composeBom)
+  androidTestImplementation(composeBom)
+
+  // Core Android dependencies
+  implementation(libs.androidx.core.ktx)
+  implementation(libs.androidx.lifecycle.runtime.ktx)
+  implementation(libs.androidx.activity.compose)
+
+  // Arch Components
+  implementation(libs.androidx.lifecycle.runtime.compose)
+  implementation(libs.androidx.lifecycle.viewmodel.compose)
+  implementation(libs.androidx.lifecycle.viewmodel.savedstate)
+
+  // Compose Material 3
+  implementation(libs.androidx.compose.material3)
+  implementation(libs.androidx.compose.material3.adaptive)
+  implementation(libs.androidx.compose.material.icons.extended)
+  implementation(libs.androidx.compose.material.icons.core)
+  implementation(libs.androidx.compose.foundation)
+  implementation(libs.androidx.compose.animation)
+  implementation(libs.androidx.compose.runtime)
+  implementation(libs.androidx.compose.ui)
+  implementation(libs.androidx.compose.ui.tooling.preview)
+  debugImplementation(libs.androidx.compose.ui.tooling)
+
+  // Network - OkHttp
+  implementation(libs.okhttp)
+  implementation(libs.okhttp.logging)
+  implementation(libs.okio)
+
+  // GraphQL - Apollo Kotlin
+  implementation(libs.apollo.runtime)
+  implementation(libs.apollo.adapters)
+  implementation(libs.apollo.http.cache)
+
+  // DataStore for secure token storage
+  implementation(libs.datastore.preferences)
+  implementation(libs.datastore.core)
+
+  // Image loading - Coil
+  implementation(libs.coil.compose)
+
+  // Serialization
+  implementation(libs.kotlinx.serialization.json)
+  implementation(libs.kotlinx.serialization.core)
+
+  // JSON parsing for auth
+  implementation("com.google.code.gson:gson:2.11.0")
+
+  // Security - EncryptedSharedPreferences, Biometric, Credential Manager
+  implementation(libs.androidx.security.crypto)
+  implementation(libs.androidx.biometric)
+  implementation(libs.androidx.credential.manager)
+
+  // Navigation 3
+  implementation(libs.androidx.navigation3.runtime)
+  implementation(libs.androidx.navigation3.ui)
+  implementation(libs.androidx.lifecycle.viewmodel.navigation3)
+
+  // Testing
+  testImplementation(libs.junit)
+  testImplementation(libs.kotlinx.coroutines.test)
+  androidTestImplementation(libs.androidx.test.core)
+  androidTestImplementation(libs.androidx.test.ext.junit)
+  androidTestImplementation(libs.androidx.test.runner)
+  androidTestImplementation(libs.androidx.test.espresso.core)
+  androidTestImplementation(libs.androidx.compose.ui.test.junit4)
+  debugImplementation(libs.androidx.compose.ui.test.manifest)
+
+}

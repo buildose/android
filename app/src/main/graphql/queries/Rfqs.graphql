@@ -1,0 +1,151 @@
+query GetRfqs($projectId: ID!, $status: String) {
+  rfqs(projectId: $projectId, status: $status) {
+    id
+    message
+    status
+    requiredBy
+    revisionNumber
+    project {
+      id
+      name
+    }
+    rfqLines {
+      id
+      quantity
+      note
+      productSku {
+        id
+        skuCode
+        unitOfMeasure
+        product {
+          id
+          name
+          images {
+            id
+            thumbnailUrl
+          }
+        }
+      }
+    }
+    quoteRequests {
+      id
+      status
+      dealer {
+        id
+        name
+        city
+      }
+      quoteResponse {
+        id
+        status
+        freightAmount
+        freightType
+        payoutTerms
+        validUntil
+        quoteResponseLines {
+          id
+          unitPrice
+          uom
+          deliveryTerms
+          deliveryDays
+          rfqLine {
+            id
+            quantity
+          }
+        }
+      }
+    }
+    award {
+      id
+      awardLines {
+        id
+        dealer {
+          id
+          name
+        }
+      }
+    }
+  }
+}
+
+query GetRfqDetail($id: ID!) {
+  rfq(id: $id) {
+    id
+    message
+    status
+    requiredBy
+    revisionNumber
+    project {
+      id
+      name
+    }
+    rfqLines {
+      id
+      quantity
+      note
+      productSku {
+        id
+        skuCode
+        unitOfMeasure
+        product {
+          id
+          name
+          images {
+            id
+            thumbnailUrl
+          }
+        }
+      }
+    }
+    quoteRequests {
+      id
+      status
+      dealer {
+        id
+        name
+        city
+      }
+      quoteResponse {
+        id
+        status
+        freightAmount
+        freightType
+        payoutTerms
+        validUntil
+        terms
+        quoteResponseLines {
+          id
+          unitPrice
+          uom
+          deliveryTerms
+          deliveryDays
+          rfqLine {
+            id
+            quantity
+          }
+        }
+      }
+    }
+    award {
+      id
+      awardLines {
+        id
+        dealer {
+          id
+          name
+        }
+      }
+    }
+  }
+}
+
+mutation CreateRfq($input: CreateRfqInput!) {
+  createRfq(input: $input) {
+    rfq {
+      id
+      status
+    }
+    errors
+    success
+  }
+}

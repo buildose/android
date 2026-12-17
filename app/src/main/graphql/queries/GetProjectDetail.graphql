@@ -1,0 +1,138 @@
+query GetProjectDetail($id: ID!) {
+  project(id: $id) {
+    id
+    name
+    description
+    status
+    projectType
+    coverImageUrl
+    checkoutTotal
+    organization {
+      id
+      name
+      slug
+    }
+    projectAddresses {
+      id
+      name
+      line1
+      city
+      state
+      postalCode
+      isDefault
+    }
+    projectSpaces {
+      id
+      name
+      slug
+      description
+      floor
+      area
+      unit
+      coverImageUrl
+      documents {
+        id
+        name
+        contentType
+        byteSize
+        url
+        thumbnailUrl
+      }
+    }
+    projectSkus {
+      id
+      quantity
+      status
+      note
+      estimatedUnitCost
+      projectSpace {
+        id
+        name
+      }
+      productSku {
+        id
+        skuCode
+        unitOfMeasure
+        basePrice
+        product {
+          id
+          name
+          images {
+            id
+            thumbnailUrl
+          }
+          brand {
+            id
+            name
+          }
+        }
+      }
+    }
+    rfqs {
+      id
+      message
+      status
+      requiredBy
+      rfqLines {
+        id
+      }
+      quoteRequests {
+        id
+        status
+        quoteResponse {
+          id
+          freightAmount
+          status
+          quoteResponseLines {
+            id
+            unitPrice
+            uom
+            rfqLine {
+              id
+              quantity
+            }
+          }
+        }
+      }
+    }
+    orders {
+      id
+      orderNumber
+      status
+      paymentStatus
+      paymentMethod
+      total
+      createdAt
+      shippingAddress {
+        city
+        state
+      }
+      orderItems {
+        id
+      }
+      orderFulfillments {
+        id
+        status
+        vehicleType
+        expectedDeliveryDate
+        dealer {
+          id
+          name
+        }
+      }
+    }
+  }
+}
+
+mutation UpdateProjectSku($input: UpdateProjectSkuInput!) {
+  updateProjectSku(input: $input) {
+    projectSku {
+      id
+      quantity
+      status
+      note
+    }
+    errors
+    success
+  }
+}

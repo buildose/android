@@ -1,0 +1,29 @@
+query GetMe {
+  me {
+    id
+    emailAddress
+    fullName
+    phoneNumber
+    roles
+    verifiedBuilder
+    builderProfile {
+      companyName
+      profession
+      verificationStatus
+    }
+    clientProfile {
+      fullName
+      phoneNumber
+    }
+    workingDealer {
+      id
+      name
+      city
+      state
+    }
+    workingBrand {
+      id
+      name
+    }
+  }
+}

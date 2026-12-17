@@ -1,0 +1,321 @@
+query GetCatalogFilters {
+  categories {
+    id
+    name
+    slug
+    imageUrl
+    productsCount
+    childCategories {
+      id
+      name
+      slug
+      imageUrl
+      productsCount
+    }
+  }
+  brands {
+    id
+    name
+    slug
+    description
+    status
+    coverImageUrl
+    logoUrl
+  }
+  dealers {
+    id
+    name
+    city
+    state
+    status
+    brands {
+      id
+      name
+    }
+  }
+}
+
+query GetProducts($categoryId: ID, $brandId: ID, $search: String, $first: Int = 30) {
+  products(categoryId: $categoryId, brandId: $brandId, search: $search, first: $first) {
+    id
+    name
+    slug
+    description
+    shortDescription
+    tagline
+    isAvailable
+    isFavorited
+    brand {
+      id
+      name
+    }
+    categories {
+      id
+      name
+      slug
+    }
+    images {
+      id
+      name
+      thumbnailUrl
+    }
+    specifications {
+      id
+      value
+      unit
+      specAttribute {
+        id
+        name
+        label
+        key
+      }
+    }
+    skus {
+      id
+      skuCode
+      unitOfMeasure
+      basePrice
+      effectivePrice
+      currency
+      stock
+      available
+      swatchColorHex
+    }
+  }
+}
+
+query GetProductsSearch(
+  $categoryId: ID
+  $brandId: ID
+  $search: String
+  $featured: Boolean
+  $inStockOnly: Boolean
+  $sortBy: ProductSortEnum = RELEVANCE
+  $first: Int = 30
+  $after: String
+) {
+  productsSearch(
+    categoryId: $categoryId
+    brandId: $brandId
+    search: $search
+    featured: $featured
+    inStockOnly: $inStockOnly
+    includeSubcategories: true
+    sortBy: $sortBy
+    first: $first
+    after: $after
+  ) {
+    totalCount
+    pageInfo {
+      hasNextPage
+      endCursor
+    }
+    nodes {
+      id
+      name
+      slug
+      description
+      shortDescription
+      tagline
+      isAvailable
+      isFavorited
+      brand {
+        id
+        name
+      }
+      categories {
+        id
+        name
+        slug
+      }
+      images {
+        id
+        name
+        thumbnailUrl
+      }
+      specifications {
+        id
+        value
+        unit
+        specAttribute {
+          id
+          name
+          label
+          key
+        }
+      }
+      skus {
+        id
+        skuCode
+        unitOfMeasure
+        basePrice
+        effectivePrice
+        currency
+        stock
+        available
+        swatchColorHex
+      }
+    }
+  }
+}
+
+query GetProductDetail($id: ID!) {
+  product(id: $id) {
+    id
+    name
+    slug
+    description
+    shortDescription
+    tagline
+    isAvailable
+    isFavorited
+    brand {
+      id
+      name
+      dealers {
+        id
+        name
+        city
+        state
+      }
+    }
+    categories {
+      id
+      name
+      slug
+    }
+    images {
+      id
+      name
+      url
+      thumbnailUrl
+    }
+    documents {
+      id
+      name
+      contentType
+      byteSize
+      url
+      thumbnailUrl
+    }
+    specifications {
+      id
+      value
+      unit
+      specAttribute {
+        id
+        name
+        label
+        key
+      }
+    }
+    skus {
+      id
+      skuCode
+      unitOfMeasure
+      basePrice
+      effectivePrice
+      salePrice
+      currency
+      stock
+      available
+      swatchColorHex
+      specOverrides
+      images {
+        id
+        name
+        url
+        thumbnailUrl
+      }
+      variants {
+        id
+        displayName
+        displayValue
+        variantType
+        variantValue
+        specValue
+        specAttribute {
+          id
+          name
+          label
+          key
+        }
+      }
+    }
+  }
+}
+
+query GetProductsByIds($ids: [ID!]!) {
+  productsByIds(ids: $ids) {
+    id
+    name
+    slug
+    description
+    shortDescription
+    tagline
+    isAvailable
+    isFavorited
+    brand {
+      id
+      name
+    }
+    categories {
+      id
+      name
+      slug
+    }
+    images {
+      id
+      name
+      thumbnailUrl
+    }
+    specifications {
+      id
+      value
+      unit
+      specAttribute {
+        id
+        name
+        label
+        key
+      }
+    }
+    skus {
+      id
+      skuCode
+      unitOfMeasure
+      basePrice
+      effectivePrice
+      currency
+      stock
+      available
+      swatchColorHex
+    }
+  }
+}
+
+query GetFavoriteProducts {
+  favoriteProducts {
+    id
+  }
+}
+
+mutation ToggleFavoriteProduct($input: ToggleFavoriteProductInput!) {
+  toggleFavoriteProduct(input: $input) {
+    favorited
+    errors
+    success
+  }
+}
+
+mutation AddProjectSku($input: AddProjectSkuInput!) {
+  addProjectSku(input: $input) {
+    projectSku {
+      id
+      status
+      quantity
+    }
+    errors
+    success
+  }
+}

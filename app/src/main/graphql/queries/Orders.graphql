@@ -1,0 +1,124 @@
+query GetOrders($projectId: ID, $status: String) {
+  orders(projectId: $projectId, status: $status) {
+    id
+    orderNumber
+    trackingNumber
+    status
+    paymentStatus
+    paymentMethod
+    total
+    createdAt
+    project {
+      id
+      name
+    }
+    shippingAddress {
+      city
+      state
+    }
+    orderItems {
+      id
+      productSku {
+        id
+        product {
+          id
+          images {
+            id
+            thumbnailUrl
+          }
+        }
+      }
+    }
+    orderFulfillments {
+      id
+      status
+      vehicleType
+      expectedDeliveryDate
+      courierName
+      consignmentNumber
+      dealer {
+        id
+        name
+      }
+    }
+  }
+}
+
+query GetOrderDetail($id: ID!) {
+  order(id: $id) {
+    id
+    orderNumber
+    trackingNumber
+    status
+    paymentStatus
+    paymentMethod
+    paymentTerms
+    total
+    createdAt
+    clientApprovedAt
+    project {
+      id
+      name
+    }
+    shippingAddress {
+      name
+      phone
+      line1
+      city
+      state
+      postalCode
+    }
+    orderItems {
+      id
+      quantity
+      unitPrice
+      lineTotal
+      productSku {
+        id
+        skuCode
+        unitOfMeasure
+        product {
+          id
+          name
+        }
+      }
+    }
+    orderFulfillments {
+      id
+      status
+      vehicleType
+      expectedDeliveryDate
+      courierName
+      consignmentNumber
+      trackingNumber
+      trackingUrl
+      dispatchNote
+      dealer {
+        id
+        name
+      }
+    }
+  }
+}
+
+mutation ApproveOrder($input: ApproveOrderInput!) {
+  approveOrder(input: $input) {
+    order {
+      id
+      status
+    }
+    errors
+    success
+  }
+}
+
+mutation CancelOrder($input: CancelOrderInput!) {
+  cancelOrder(input: $input) {
+    order {
+      id
+      status
+    }
+    errors
+    success
+  }
+}

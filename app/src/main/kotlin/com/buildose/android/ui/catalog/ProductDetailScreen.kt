@@ -1,0 +1,1160 @@
+package com.buildose.android.ui.catalog
+
+import android.content.Intent
+import android.content.res.Configuration
+import androidx.compose.animation.ExperimentalSharedTransitionApi
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.consumeWindowInsets
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.AddToPhotos
+import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.CloudOff
+import androidx.compose.material.icons.rounded.Description
+import androidx.compose.material.icons.rounded.Favorite
+import androidx.compose.material.icons.rounded.FavoriteBorder
+import androidx.compose.material.icons.rounded.Layers
+import androidx.compose.material.icons.rounded.Share
+import androidx.compose.material.icons.rounded.Storefront
+import androidx.compose.material.icons.rounded.ZoomIn
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Dialog
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
+import com.buildose.android.data.ProductAttachment
+import com.buildose.android.data.ProductDealerItem
+import com.buildose.android.data.ProductItem
+import com.buildose.android.data.ProductSkuOption
+import com.buildose.android.data.ProductSpecItem
+import com.buildose.android.data.ProjectSummary
+import com.buildose.android.di.BuildoseApplication
+import com.buildose.android.ui.components.BuildoseCircleIconButton
+import com.buildose.android.ui.components.BuildoseErrorState
+import com.buildose.android.ui.components.BuildoseFilterPillChip
+import com.buildose.android.ui.components.BuildoseLoadingState
+import com.buildose.android.ui.components.BuildoseMaterialThumbnail
+import com.buildose.android.ui.components.BuildoseSpecCard
+import com.buildose.android.ui.components.BuildoseStatusBadge
+import com.buildose.android.ui.components.BuildoseSwatchDot
+import com.buildose.android.ui.components.LocalAnimatedVisibilityScope
+import com.buildose.android.ui.components.LocalSharedTransitionScope
+import com.buildose.android.ui.components.StatusTone
+import com.buildose.android.ui.theme.BuildoseBandInk
+import com.buildose.android.ui.theme.BuildoseBandMute
+import com.buildose.android.ui.theme.BuildoseCharcoal
+import com.buildose.android.ui.theme.BuildoseTerracotta
+import com.buildose.android.ui.theme.BuildoseTheme
+import kotlinx.coroutines.launch
+
+@Composable
+fun ProductDetailScreen(
+  productId: String,
+  onBack: () -> Unit,
+  modifier: Modifier = Modifier,
+  isAuthenticated: Boolean = true,
+  onRequireAuth: () -> Unit = {},
+  viewModel: ProductDetailViewModel = viewModel(
+    factory = ProductDetailViewModel.Factory(
+      productId = productId,
+      catalogRepository = BuildoseApplication.getContainer().catalogRepository,
+      projectsRepository = BuildoseApplication.getContainer().projectsRepository,
+      savedProductsRepository = BuildoseApplication.getContainer().savedProductsRepository,
+    ),
+  ),
+) {
+  LaunchedEffect(isAuthenticated) {
+    viewModel.setAuthenticated(isAuthenticated)
+  }
+  val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+  ProductDetailScreenContent(
+    uiState = uiState,
+    isAuthenticated = isAuthenticated,
+    onBack = onBack,
+    onRetry = { viewModel.loadProduct() },
+    onRequireAuth = onRequireAuth,
+    onToggleSave = { viewModel.toggleSaved() },
+    onAddToBoq = { project, sku, quantity, notes ->
+      viewModel.addToProjectBoq(
+        project = project,
+        skuId = sku.id,
+        quantity = quantity,
+        unit = sku.unit,
+        notes = notes,
+      )
+    },
+    onClearFeedback = { viewModel.clearFeedback() },
+    modifier = modifier,
+  )
+}
+
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
+@Composable
+internal fun ProductDetailScreenContent(
+  uiState: ProductDetailUiState,
+  isAuthenticated: Boolean,
+  onBack: () -> Unit,
+  onRetry: () -> Unit,
+  onRequireAuth: () -> Unit,
+  onToggleSave: () -> Unit,
+  onAddToBoq: (ProjectSummary, ProductSkuOption, String, String?) -> Unit,
+  onClearFeedback: () -> Unit,
+  modifier: Modifier = Modifier,
+) {
+  val context = LocalContext.current
+  val haptics = LocalHapticFeedback.current
+  val uriHandler = LocalUriHandler.current
+  val snackbarHostState = remember { SnackbarHostState() }
+  val scope = rememberCoroutineScope()
+
+  var selectedSkuIndex by rememberSaveable { mutableIntStateOf(0) }
+  var showAddToProjectSheet by remember { mutableStateOf(false) }
+  var showZoomDialog by remember { mutableStateOf(false) }
+
+  val successState = uiState as? ProductDetailUiState.Success
+  val product = successState?.product
+  val isSaved = successState?.isSaved == true
+  val selectedSku = product?.skus?.getOrElse(selectedSkuIndex) { product.skus.firstOrNull() }
+  val activeImages = remember(product, selectedSku) {
+    selectedSku?.imageUrls?.takeIf { it.isNotEmpty() } ?: product?.imageUrls.orEmpty()
+  }
+
+  LaunchedEffect(successState?.actionFeedback) {
+    val msg = successState?.actionFeedback ?: return@LaunchedEffect
+    snackbarHostState.showSnackbar(msg)
+    onClearFeedback()
+  }
+
+  if (showZoomDialog && product != null) {
+    Dialog(onDismissRequest = { showZoomDialog = false }) {
+      Surface(
+        shape = RoundedCornerShape(20.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerLowest,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+      ) {
+        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+          BuildoseMaterialThumbnail(
+            imageUrl = activeImages.firstOrNull(),
+            contentDescription = product.name,
+            fallbackLabel = product.brandName,
+            shape = RoundedCornerShape(14.dp),
+            modifier = Modifier
+              .fillMaxWidth()
+              .height(300.dp),
+          )
+          Text(
+            text = product.name,
+            style = MaterialTheme.typography.titleMedium,
+            fontWeight = FontWeight.Bold,
+          )
+          Text(
+            text = selectedSku?.let { "${it.variantLabel} · ${it.skuCode}" } ?: product.shortDescription,
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+          )
+          Button(
+            onClick = { showZoomDialog = false },
+            shape = CircleShape,
+            modifier = Modifier.fillMaxWidth(),
+          ) {
+            Text("Close Preview")
+          }
+        }
+      }
+    }
+  }
+
+  if (showAddToProjectSheet && successState != null && selectedSku != null) {
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    var selectedProjectId by rememberSaveable(successState.projects) {
+      mutableStateOf(successState.projects.firstOrNull()?.id)
+    }
+    var quantityText by rememberSaveable(selectedSku.id) {
+      mutableStateOf(selectedSku.moq.toString())
+    }
+    var noteText by rememberSaveable { mutableStateOf("") }
+
+    ModalBottomSheet(
+      onDismissRequest = { showAddToProjectSheet = false },
+      sheetState = sheetState,
+      containerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
+      shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
+    ) {
+      Column(
+        modifier = Modifier
+          .fillMaxWidth()
+          .navigationBarsPadding()
+          .padding(horizontal = 20.dp)
+          .padding(bottom = 24.dp),
+        verticalArrangement = Arrangement.spacedBy(16.dp),
+      ) {
+        Row(
+          modifier = Modifier.fillMaxWidth(),
+          horizontalArrangement = Arrangement.SpaceBetween,
+          verticalAlignment = Alignment.CenterVertically,
+        ) {
+          Column {
+            Text(
+              text = "Add to Project",
+              style = MaterialTheme.typography.titleLarge,
+              fontWeight = FontWeight.Bold,
+            )
+            Text(
+              text = "${selectedSku.name} · ${selectedSku.skuCode}",
+              style = MaterialTheme.typography.bodySmall,
+              color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+          }
+        }
+
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+          Text(
+            text = "Select Project",
+            style = MaterialTheme.typography.labelMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+          )
+          if (successState.projects.isEmpty()) {
+            Surface(
+              shape = RoundedCornerShape(12.dp),
+              color = MaterialTheme.colorScheme.surfaceContainer,
+              modifier = Modifier.fillMaxWidth(),
+            ) {
+              Text(
+                text = "No projects found in your workspace yet.",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(14.dp),
+              )
+            }
+          } else {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+              successState.projects.forEach { project ->
+                val isSelected = project.id == selectedProjectId
+                BuildoseSpecCard(
+                  onClick = { selectedProjectId = project.id },
+                  borderColor = if (isSelected) BuildoseTerracotta else MaterialTheme.colorScheme.outlineVariant,
+                  borderWidth = if (isSelected) 1.5.dp else 1.dp,
+                  containerColor = if (isSelected) {
+                    MaterialTheme.colorScheme.surfaceContainerLow
+                  } else {
+                    MaterialTheme.colorScheme.surfaceContainerLowest
+                  },
+                  shape = RoundedCornerShape(12.dp),
+                ) {
+                  Row(
+                    modifier = Modifier
+                      .fillMaxWidth()
+                      .padding(horizontal = 14.dp, vertical = 12.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                  ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                      Text(
+                        text = project.name,
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.SemiBold,
+                      )
+                      Text(
+                        text = listOfNotNull(project.city, project.pincode).joinToString(" · ")
+                          .ifBlank { project.organizationName },
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                      )
+                    }
+                    if (isSelected) {
+                      Icon(
+                        imageVector = Icons.Rounded.Check,
+                        contentDescription = "Selected",
+                        tint = BuildoseTerracotta,
+                        modifier = Modifier.size(18.dp),
+                      )
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+
+        Row(
+          modifier = Modifier.fillMaxWidth(),
+          horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+          OutlinedTextField(
+            value = quantityText,
+            onValueChange = { value ->
+              if (value.all { it.isDigit() || it == '.' }) {
+                quantityText = value
+              }
+            },
+            label = { Text("Quantity (${selectedSku.unit})") },
+            singleLine = true,
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+            shape = RoundedCornerShape(12.dp),
+            modifier = Modifier.weight(1f),
+          )
+          Surface(
+            shape = RoundedCornerShape(12.dp),
+            color = MaterialTheme.colorScheme.surfaceContainer,
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+            modifier = Modifier
+              .weight(1f)
+              .padding(top = 6.dp)
+              .height(54.dp),
+          ) {
+            Column(
+              modifier = Modifier.padding(horizontal = 12.dp),
+              verticalArrangement = Arrangement.Center,
+            ) {
+              Text(
+                text = "MOQ / Unit",
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+              )
+              Text(
+                text = "${selectedSku.moq} ${selectedSku.unit}",
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.SemiBold,
+              )
+            }
+          }
+        }
+
+        OutlinedTextField(
+          value = noteText,
+          onValueChange = { noteText = it },
+          label = { Text("Takeoff Note (optional)") },
+          placeholder = { Text("e.g. Main hall + foyer (10% wastage)") },
+          singleLine = true,
+          shape = RoundedCornerShape(12.dp),
+          modifier = Modifier.fillMaxWidth(),
+        )
+
+        Button(
+          onClick = {
+            val targetProject = successState.projects.firstOrNull { it.id == selectedProjectId }
+            val qty = quantityText.trim().ifBlank { selectedSku.moq.toString() }
+            if (targetProject != null) {
+              showAddToProjectSheet = false
+              onAddToBoq(targetProject, selectedSku, qty, noteText.trim().ifBlank { null })
+            }
+          },
+          enabled = successState.projects.isNotEmpty() && !successState.isSubmittingBoq,
+          shape = CircleShape,
+          modifier = Modifier
+            .fillMaxWidth()
+            .height(50.dp),
+        ) {
+          Text(
+            text = if (successState.isSubmittingBoq) "Adding..." else "Confirm & Add SKU",
+            style = MaterialTheme.typography.labelLarge,
+          )
+        }
+      }
+    }
+  }
+
+  Scaffold(
+    modifier = modifier.fillMaxSize(),
+    contentWindowInsets = WindowInsets(0, 0, 0, 0),
+    containerColor = MaterialTheme.colorScheme.background,
+    snackbarHost = { SnackbarHost(snackbarHostState) },
+    bottomBar = {
+      if (product != null && selectedSku != null) {
+        Surface(
+          color = MaterialTheme.colorScheme.surfaceContainerLowest,
+          modifier = Modifier.fillMaxWidth(),
+        ) {
+          Column {
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+            Row(
+              modifier = Modifier
+                .fillMaxWidth()
+                .navigationBarsPadding()
+                .padding(horizontal = 16.dp, vertical = 12.dp),
+              verticalAlignment = Alignment.CenterVertically,
+              horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+              OutlinedButton(
+                onClick = {
+                  haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                  onToggleSave()
+                },
+                shape = CircleShape,
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                colors = ButtonDefaults.outlinedButtonColors(
+                  containerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
+                  contentColor = MaterialTheme.colorScheme.onSurface,
+                ),
+                contentPadding = PaddingValues(horizontal = 18.dp, vertical = 12.dp),
+              ) {
+                Icon(
+                  imageVector = if (isSaved) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
+                  contentDescription = null,
+                  tint = if (isSaved) BuildoseTerracotta else MaterialTheme.colorScheme.onSurface,
+                  modifier = Modifier.size(18.dp),
+                )
+                Spacer(modifier = Modifier.size(6.dp))
+                Text(
+                  text = if (isSaved) "Saved" else "Save",
+                  style = MaterialTheme.typography.labelLarge,
+                )
+              }
+
+              Button(
+                onClick = {
+                  haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                  if (!isAuthenticated) {
+                    onRequireAuth()
+                  } else {
+                    showAddToProjectSheet = true
+                  }
+                },
+                enabled = !successState.isSubmittingBoq,
+                shape = CircleShape,
+                contentPadding = PaddingValues(horizontal = 20.dp, vertical = 13.dp),
+                modifier = Modifier.weight(1f),
+              ) {
+                Icon(
+                  imageVector = Icons.Rounded.AddToPhotos,
+                  contentDescription = null,
+                  modifier = Modifier.size(18.dp),
+                )
+                Spacer(modifier = Modifier.size(8.dp))
+                Text(
+                  text = when {
+                    !isAuthenticated -> "Sign in to Add"
+                    successState.isSubmittingBoq -> "Adding..."
+                    else -> "Add to Project"
+                  },
+                  style = MaterialTheme.typography.labelLarge,
+                )
+              }
+            }
+          }
+        }
+      }
+    },
+  ) { innerPadding ->
+    when (uiState) {
+      is ProductDetailUiState.Loading -> {
+        BuildoseLoadingState(
+          message = "Loading material specification...",
+          modifier = Modifier.padding(innerPadding),
+        )
+      }
+
+      is ProductDetailUiState.Error -> {
+        BuildoseErrorState(
+          icon = Icons.Rounded.CloudOff,
+          title = "Unable to load product",
+          message = uiState.throwable.message ?: "Check your connection and try again.",
+          onRetry = onRetry,
+          modifier = Modifier.padding(innerPadding),
+        )
+      }
+
+      is ProductDetailUiState.Success -> {
+        val loaded = uiState.product
+        val activeSku = loaded.skus.getOrElse(selectedSkuIndex) { loaded.skus.firstOrNull() }
+        val effectiveSpecs = remember(loaded.specifications, activeSku) {
+          resolveEffectiveSpecs(loaded.specifications, activeSku)
+        }
+
+        LazyColumn(
+          modifier = Modifier
+            .fillMaxSize()
+            .consumeWindowInsets(innerPadding),
+          contentPadding = PaddingValues(
+            bottom = innerPadding.calculateBottomPadding() + 24.dp,
+          ),
+          verticalArrangement = Arrangement.spacedBy(20.dp),
+        ) {
+          item(key = "gallery") {
+            ProductHeroGallery(
+              product = loaded,
+              images = activeImages,
+              activeSkuId = activeSku?.id,
+              isSaved = isSaved,
+              onBack = onBack,
+              onShare = {
+                val shareIntent = Intent(Intent.ACTION_SEND).apply {
+                  type = "text/plain"
+                  putExtra(
+                    Intent.EXTRA_TEXT,
+                    "${loaded.name} by ${loaded.brandName} — ${loaded.startingPrice} / ${loaded.unit}",
+                  )
+                }
+                context.startActivity(Intent.createChooser(shareIntent, "Share Material"))
+              },
+              onToggleSave = {
+                haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                onToggleSave()
+              },
+              onZoomClick = { showZoomDialog = true },
+            )
+          }
+
+          item(key = "header_pricing") {
+            Column(
+              modifier = Modifier.padding(horizontal = 16.dp),
+              verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+              Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+              ) {
+                Text(
+                  text = loaded.brandName,
+                  style = MaterialTheme.typography.labelLarge,
+                  color = MaterialTheme.colorScheme.primary,
+                )
+                if (activeSku != null) {
+                  Text(
+                    text = "SKU ${activeSku.skuCode}",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                  )
+                }
+              }
+
+              Text(
+                text = loaded.name,
+                style = MaterialTheme.typography.headlineLarge,
+                color = MaterialTheme.colorScheme.onSurface,
+              )
+
+              if (loaded.shortDescription.isNotBlank() && loaded.shortDescription != loaded.brandName) {
+                Text(
+                  text = loaded.shortDescription,
+                  style = MaterialTheme.typography.bodyMedium,
+                  color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+              }
+
+              if (activeSku != null) {
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                  Row(
+                    modifier = Modifier
+                      .fillMaxWidth()
+                      .padding(top = 4.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                  ) {
+                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                      Text(
+                        text = buildAnnotatedString {
+                          withStyle(
+                            SpanStyle(
+                              fontWeight = FontWeight.Bold,
+                              fontSize = MaterialTheme.typography.headlineLarge.fontSize,
+                            ),
+                          ) {
+                            append(activeSku.pricePerUnit)
+                          }
+                          withStyle(
+                            SpanStyle(
+                              color = MaterialTheme.colorScheme.onSurfaceVariant,
+                              fontSize = MaterialTheme.typography.bodyMedium.fontSize,
+                            ),
+                          ) {
+                            append(" / ${activeSku.unit}")
+                          }
+                        },
+                      )
+                      val stockLabel = activeSku.stock?.let { "$it ${activeSku.unit} in stock" }
+                        ?: if (activeSku.isAvailable) "Ready to quote" else "Currently unavailable"
+                      Text(
+                        text = "MOQ ${activeSku.moq} ${activeSku.unit} · $stockLabel",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                      )
+                    }
+
+                    Surface(
+                      shape = CircleShape,
+                      color = MaterialTheme.colorScheme.surfaceContainer,
+                    ) {
+                      Text(
+                        text = loaded.categoryName,
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                      )
+                    }
+                  }
+                  HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                }
+              }
+            }
+          }
+
+          if (loaded.skus.isNotEmpty() && activeSku != null) {
+            item(key = "variants") {
+              Column(
+                modifier = Modifier.padding(horizontal = 16.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+              ) {
+                Text(
+                  text = buildAnnotatedString {
+                    append("Variant / SKU: ")
+                    withStyle(SpanStyle(fontWeight = FontWeight.Bold)) {
+                      append(activeSku.variantLabel)
+                    }
+                  },
+                  style = MaterialTheme.typography.labelMedium,
+                  color = MaterialTheme.colorScheme.onSurface,
+                )
+
+                FlowRow(
+                  horizontalArrangement = Arrangement.spacedBy(8.dp),
+                  verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                  loaded.skus.forEachIndexed { index, sku ->
+                    val selected = selectedSkuIndex == index
+                    BuildoseFilterPillChip(
+                      label = sku.variantLabel,
+                      selected = selected,
+                      onClick = {
+                        haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        selectedSkuIndex = index
+                      },
+                      leadingIcon = {
+                        BuildoseSwatchDot(
+                          hex = sku.swatchColorHex,
+                          fallbackIndex = index,
+                          size = 12.dp,
+                        )
+                      },
+                    )
+                  }
+                }
+              }
+            }
+          }
+
+          if (effectiveSpecs.isNotEmpty() || loaded.documents.isNotEmpty()) {
+            item(key = "specs_docs") {
+              Column(
+                modifier = Modifier.padding(horizontal = 16.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+              ) {
+                if (effectiveSpecs.isNotEmpty()) {
+                  Text(
+                    text = "Technical Specifications",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onSurface,
+                  )
+                  HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                  val rows = effectiveSpecs.chunked(2)
+                  Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                    rows.forEach { pair ->
+                      Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(16.dp),
+                      ) {
+                        pair.forEach { spec ->
+                          Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                              text = spec.name,
+                              style = MaterialTheme.typography.bodySmall,
+                              color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                            Text(
+                              text = listOfNotNull(spec.value, spec.unit).joinToString(" "),
+                              style = MaterialTheme.typography.titleSmall,
+                              fontWeight = FontWeight.SemiBold,
+                              color = MaterialTheme.colorScheme.onSurface,
+                            )
+                          }
+                        }
+                        if (pair.size == 1) {
+                          Spacer(modifier = Modifier.weight(1f))
+                        }
+                      }
+                    }
+                  }
+                  HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                }
+
+                if (loaded.documents.isNotEmpty()) {
+                  FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                  ) {
+                    loaded.documents.forEach { doc ->
+                      DocumentChip(
+                        doc = doc,
+                        onClick = {
+                          runCatching { uriHandler.openUri(doc.url) }.onFailure {
+                            scope.launch {
+                              snackbarHostState.showSnackbar("Document: ${doc.name}")
+                            }
+                          }
+                        },
+                      )
+                    }
+                  }
+                }
+              }
+            }
+          }
+
+          if (loaded.dealers.isNotEmpty()) {
+            item(key = "dealers_strip") {
+              Column(
+                modifier = Modifier.padding(horizontal = 16.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+              ) {
+                Surface(
+                  shape = RoundedCornerShape(16.dp),
+                  color = MaterialTheme.colorScheme.surfaceContainer,
+                  border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                  modifier = Modifier.fillMaxWidth(),
+                ) {
+                  Row(
+                    modifier = Modifier
+                      .fillMaxWidth()
+                      .padding(16.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                  ) {
+                    Row(
+                      modifier = Modifier.weight(1f),
+                      horizontalArrangement = Arrangement.spacedBy(12.dp),
+                      verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                      Icon(
+                        imageVector = Icons.Rounded.Storefront,
+                        contentDescription = null,
+                        tint = BuildoseTerracotta,
+                        modifier = Modifier.size(22.dp),
+                      )
+                      Column {
+                        Text(
+                          text = "Authorized Dealers (${loaded.dealers.size})",
+                          style = MaterialTheme.typography.titleSmall,
+                          color = MaterialTheme.colorScheme.onSurface,
+                        )
+                        Text(
+                          text = loaded.dealers.take(2).joinToString(" · ") { "${it.name} (${it.city})" },
+                          style = MaterialTheme.typography.bodySmall,
+                          color = MaterialTheme.colorScheme.onSurfaceVariant,
+                          maxLines = 1,
+                          overflow = TextOverflow.Ellipsis,
+                        )
+                      }
+                    }
+                    BuildoseStatusBadge(label = "Verified", tone = StatusTone.INFO)
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}
+
+@OptIn(ExperimentalSharedTransitionApi::class)
+@Composable
+private fun ProductHeroGallery(
+  product: ProductItem,
+  images: List<String>,
+  activeSkuId: String?,
+  isSaved: Boolean,
+  onBack: () -> Unit,
+  onShare: () -> Unit,
+  onToggleSave: () -> Unit,
+  onZoomClick: () -> Unit,
+) {
+  val pageCount = images.size.coerceAtLeast(1)
+  val pagerState = key(activeSkuId ?: product.id, pageCount) {
+    rememberPagerState(pageCount = { pageCount })
+  }
+  val sharedScope = LocalSharedTransitionScope.current
+  val animScope = LocalAnimatedVisibilityScope.current
+  val heroSharedMod = if (sharedScope != null && animScope != null) {
+    with(sharedScope) {
+      Modifier.sharedElement(
+        sharedContentState = rememberSharedContentState(key = "product_hero_${product.id}"),
+        animatedVisibilityScope = animScope,
+      )
+    }
+  } else {
+    Modifier
+  }
+
+  Box(
+    modifier = Modifier
+      .fillMaxWidth()
+      .height(340.dp)
+      .then(heroSharedMod)
+      .background(MaterialTheme.colorScheme.surfaceContainer),
+  ) {
+    if (images.isNotEmpty()) {
+      HorizontalPager(
+        state = pagerState,
+        modifier = Modifier.fillMaxSize(),
+      ) { page ->
+        BuildoseMaterialThumbnail(
+          imageUrl = images[page],
+          contentDescription = product.name,
+          shape = RoundedCornerShape(0.dp),
+          modifier = Modifier.fillMaxSize(),
+        )
+      }
+    } else {
+      Box(
+        modifier = Modifier
+          .fillMaxSize()
+          .background(BuildoseCharcoal)
+          .padding(horizontal = 20.dp, vertical = 56.dp),
+        contentAlignment = Alignment.CenterStart,
+      ) {
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+          Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            BuildoseStatusBadge(label = product.categoryName, tone = StatusTone.PRIMARY)
+            BuildoseStatusBadge(
+              label = if (product.isAvailable) "Available" else "Unavailable",
+              tone = if (product.isAvailable) StatusTone.SUCCESS else StatusTone.WARNING,
+            )
+          }
+          Text(
+            text = product.brandName,
+            style = MaterialTheme.typography.labelLarge,
+            color = BuildoseBandMute,
+          )
+          Text(
+            text = product.name,
+            style = MaterialTheme.typography.headlineLarge,
+            color = BuildoseBandInk,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+          )
+        }
+      }
+    }
+
+    Row(
+      modifier = Modifier
+        .fillMaxWidth()
+        .statusBarsPadding()
+        .padding(horizontal = 16.dp, vertical = 12.dp),
+      horizontalArrangement = Arrangement.SpaceBetween,
+      verticalAlignment = Alignment.CenterVertically,
+    ) {
+      BuildoseCircleIconButton(
+        icon = Icons.AutoMirrored.Rounded.ArrowBack,
+        contentDescription = "Go back",
+        onClick = onBack,
+        size = 40.dp,
+        iconSize = 20.dp,
+      )
+      Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        BuildoseCircleIconButton(
+          icon = Icons.Rounded.Share,
+          contentDescription = "Share product",
+          onClick = onShare,
+          size = 40.dp,
+          iconSize = 20.dp,
+        )
+        BuildoseCircleIconButton(
+          icon = if (isSaved) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
+          contentDescription = "Save to wishlist",
+          onClick = onToggleSave,
+          size = 40.dp,
+          iconSize = 20.dp,
+          iconTint = if (isSaved) BuildoseTerracotta else MaterialTheme.colorScheme.onSurface,
+        )
+      }
+    }
+
+    Row(
+      modifier = Modifier
+        .align(Alignment.BottomCenter)
+        .fillMaxWidth()
+        .padding(horizontal = 16.dp, vertical = 12.dp),
+      horizontalArrangement = Arrangement.SpaceBetween,
+      verticalAlignment = Alignment.CenterVertically,
+    ) {
+      Surface(
+        shape = CircleShape,
+        color = BuildoseCharcoal,
+      ) {
+        Row(
+          modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+          verticalAlignment = Alignment.CenterVertically,
+          horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+          repeat(pageCount.coerceAtMost(5)) { idx ->
+            val active = idx == pagerState.currentPage
+            Box(
+              modifier = Modifier
+                .size(if (active) 8.dp else 6.dp)
+                .clip(CircleShape)
+                .background(if (active) BuildoseTerracotta else MaterialTheme.colorScheme.outline),
+            )
+          }
+          Text(
+            text = "${pagerState.currentPage + 1} / $pageCount",
+            style = MaterialTheme.typography.labelSmall,
+            color = Color.White,
+            modifier = Modifier.padding(start = 4.dp),
+          )
+        }
+      }
+
+      Surface(
+        onClick = onZoomClick,
+        shape = CircleShape,
+        color = MaterialTheme.colorScheme.surfaceContainerLowest,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+      ) {
+        Row(
+          modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+          verticalAlignment = Alignment.CenterVertically,
+          horizontalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+          Icon(
+            imageVector = Icons.Rounded.ZoomIn,
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.onSurface,
+            modifier = Modifier.size(16.dp),
+          )
+          Text(
+            text = "Texture",
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurface,
+          )
+        }
+      }
+    }
+  }
+}
+
+@Composable
+private fun DocumentChip(
+  doc: ProductAttachment,
+  onClick: () -> Unit,
+) {
+  Surface(
+    onClick = onClick,
+    shape = CircleShape,
+    color = MaterialTheme.colorScheme.surfaceContainer,
+    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+  ) {
+    Row(
+      modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
+      verticalAlignment = Alignment.CenterVertically,
+      horizontalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+      Icon(
+        imageVector = Icons.Rounded.Description,
+        contentDescription = null,
+        tint = BuildoseTerracotta,
+        modifier = Modifier.size(16.dp),
+      )
+      Text(
+        text = doc.name,
+        style = MaterialTheme.typography.labelMedium,
+        color = MaterialTheme.colorScheme.onSurface,
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis,
+      )
+    }
+  }
+}
+
+private val KNOWN_SPEC_UNITS = listOf("mm", "cm", "m", "kg", "g", "l", "ml", "kv", "w", "hz", "bar", "psi")
+
+private fun normalizeSpecKey(raw: String): String =
+  raw.lowercase().replace(Regex("[^a-z0-9]+"), "_").trim('_')
+
+private fun splitKeyAndUnit(rawKey: String): Pair<String, String?> {
+  val norm = normalizeSpecKey(rawKey)
+  val parts = norm.split('_')
+  if (parts.size >= 2 && parts.last() in KNOWN_SPEC_UNITS) {
+    val unit = parts.last()
+    val base = parts.dropLast(1).joinToString("_")
+    return base to unit
+  }
+  return norm to null
+}
+
+private fun humanizeSpecKey(normBase: String): String =
+  normBase.split('_')
+    .filter { it.isNotBlank() }
+    .joinToString(" ") { word -> word.replaceFirstChar { it.uppercase() } }
+
+internal fun resolveEffectiveSpecs(
+  baseSpecs: List<ProductSpecItem>,
+  activeSku: ProductSkuOption?,
+): List<ProductSpecItem> {
+  if (activeSku == null) return baseSpecs
+
+  val result = baseSpecs.toMutableList()
+
+  fun upsertSpec(name: String, value: String, unit: String?, key: String?) {
+    val (normBase, inferredUnit) = splitKeyAndUnit(key ?: name)
+    val fullNorm = normalizeSpecKey(key ?: name)
+    val existingIndex = result.indexOfFirst { existing ->
+      val existingKeyNorm = existing.key?.let(::normalizeSpecKey)
+      val existingNameNorm = normalizeSpecKey(existing.name)
+      existingKeyNorm == fullNorm ||
+        existingKeyNorm == normBase ||
+        existingNameNorm == fullNorm ||
+        existingNameNorm == normBase
+    }
+    if (existingIndex >= 0) {
+      val current = result[existingIndex]
+      result[existingIndex] = current.copy(
+        value = value,
+        unit = unit ?: current.unit ?: inferredUnit,
+      )
+    } else {
+      result.add(
+        ProductSpecItem(
+          name = name,
+          value = value,
+          unit = unit ?: inferredUnit,
+          key = key,
+        ),
+      )
+    }
+  }
+
+  activeSku.variantSpecs.forEach { variantSpec ->
+    upsertSpec(
+      name = variantSpec.name,
+      value = variantSpec.value,
+      unit = variantSpec.unit,
+      key = variantSpec.key,
+    )
+  }
+
+  activeSku.specOverrides.forEach { (rawKey, overrideValue) ->
+    val (normBase, inferredUnit) = splitKeyAndUnit(rawKey)
+    upsertSpec(
+      name = humanizeSpecKey(normBase),
+      value = overrideValue,
+      unit = inferredUnit,
+      key = rawKey,
+    )
+  }
+
+  return result
+}
+
+@Preview(name = "PDP Light", showBackground = true, showSystemUi = true)
+@Preview(
+  name = "PDP Dark",
+  showBackground = true,
+  showSystemUi = true,
+  uiMode = Configuration.UI_MODE_NIGHT_YES,
+)
+@Composable
+fun ProductDetailScreenPreview() {
+  BuildoseTheme {
+    ProductDetailScreenContent(
+      uiState = ProductDetailUiState.Success(
+        product = ProductItem(
+          id = "p1",
+          name = "Statuario Marmo Vitrified Slab",
+          brandName = "Kajaria Eternity",
+          categoryId = "c1",
+          categoryName = "Vitrified Tiles",
+          shortDescription = "600 × 1200 mm architectural porcelain slab with R10 matte glaze.",
+          startingPrice = "₹168",
+          unit = "Sq.Ft",
+          moq = 16,
+          isAvailable = true,
+          isFeatured = true,
+          skus = listOf(
+            ProductSkuOption("s1", "KAJ-ST-612-M", "Statuario White", "Statuario White", "₹168", "Sq.Ft", 16, 1200, true),
+            ProductSkuOption("s2", "KAJ-CH-612-M", "Matte Charcoal", "Matte Charcoal", "₹182", "Sq.Ft", 16, 640, true),
+          ),
+          specifications = listOf(
+            ProductSpecItem("Slip Rating", "R10 Matte"),
+            ProductSpecItem("Water Absorption", "< 0.5%"),
+            ProductSpecItem("Thickness", "9", "mm"),
+            ProductSpecItem("Application", "Floor & Wall"),
+          ),
+          dealers = listOf(ProductDealerItem("d1", "Malabar Ceramics Pvt Ltd", "Kozhikode", "Kerala")),
+        ),
+      ),
+      isAuthenticated = true,
+      onBack = {},
+      onRetry = {},
+      onRequireAuth = {},
+      onToggleSave = {},
+      onAddToBoq = { _, _, _, _ -> },
+      onClearFeedback = {},
+    )
+  }
+}

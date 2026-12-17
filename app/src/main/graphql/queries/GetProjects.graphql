@@ -1,0 +1,47 @@
+query GetProjects($status: String) {
+  projects(status: $status) {
+    id
+    name
+    description
+    status
+    projectType
+    coverImageUrl
+    checkoutTotal
+    createdAt
+    updatedAt
+    organization {
+      id
+      name
+      slug
+    }
+    projectAddresses {
+      id
+      line1
+      city
+      state
+      postalCode
+    }
+    projectSpaces {
+      id
+    }
+    projectSkus {
+      id
+      quantity
+      productSku {
+        id
+        basePrice
+        product {
+          id
+          images {
+            id
+            thumbnailUrl
+          }
+        }
+      }
+    }
+    rfqs {
+      id
+      status
+    }
+  }
+}

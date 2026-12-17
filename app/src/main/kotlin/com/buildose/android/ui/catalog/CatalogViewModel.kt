@@ -1,0 +1,389 @@
+package com.buildose.android.ui.catalog
+
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import com.buildose.android.data.BrandSummary
+import com.buildose.android.data.CatalogCategory
+import com.buildose.android.data.CatalogRepository
+import com.buildose.android.data.ProductItem
+import com.buildose.android.data.ProductSortOption
+import com.buildose.android.data.ProjectSummary
+import com.buildose.android.data.ProjectsRepository
+import com.buildose.android.data.Result
+import com.buildose.android.data.SavedProductsRepository
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.FlowPreview
+import kotlinx.coroutines.async
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.debounce
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.launch
+
+sealed interface CatalogUiState {
+  data object Loading : CatalogUiState
+  data class Error(val throwable: Throwable) : CatalogUiState
+  data class Success(
+    val categories: List<CatalogCategory>,
+    val brands: List<BrandSummary>,
+    val products: List<ProductItem>,
+    val totalCount: Int = 0,
+    val selectedCategoryId: String? = null,
+    val selectedSubcategoryId: String? = null,
+    val selectedBrandId: String? = null,
+    val searchQuery: String = "",
+    val sortBy: ProductSortOption = ProductSortOption.RELEVANCE,
+    val inStockOnly: Boolean = false,
+    val savedOnly: Boolean = false,
+    val savedProductIds: Set<String> = emptySet(),
+    val recentSearches: List<String> = emptyList(),
+    val compareProductIds: List<String> = emptyList(),
+    val activeProject: ProjectSummary? = null,
+    val isRefreshingProducts: Boolean = false,
+    val productsError: String? = null,
+    val actionFeedback: String? = null,
+  ) : CatalogUiState
+}
+
+private data class CatalogFilterTrigger(
+  val categoryId: String?,
+  val brandId: String?,
+  val search: String,
+  val sortBy: ProductSortOption,
+  val inStockOnly: Boolean,
+  val savedOnly: Boolean,
+  val nonce: Int,
+)
+
+@OptIn(FlowPreview::class, ExperimentalCoroutinesApi::class)
+class CatalogViewModel(
+  private val catalogRepository: CatalogRepository,
+  private val savedProductsRepository: SavedProductsRepository? = null,
+  private val projectsRepository: ProjectsRepository? = null,
+) : ViewModel() {
+
+  private val _uiState = MutableStateFlow<CatalogUiState>(CatalogUiState.Loading)
+  val uiState: StateFlow<CatalogUiState> = _uiState.asStateFlow()
+
+  private val filterTrigger = MutableStateFlow(
+    CatalogFilterTrigger(null, null, "", ProductSortOption.RELEVANCE, false, false, 0),
+  )
+  private var isAuthenticated: Boolean = false
+  private var triggerNonce = 0
+
+  init {
+    observeSavedState()
+    observeFilters()
+    loadCatalog()
+  }
+
+  private fun observeSavedState() {
+    val repo = savedProductsRepository ?: return
+    viewModelScope.launch {
+      repo.savedIds.collectLatest { ids ->
+        val current = _uiState.value as? CatalogUiState.Success ?: return@collectLatest
+        _uiState.value = current.copy(savedProductIds = ids)
+        if (current.savedOnly) {
+          emitTrigger(current.copy(savedProductIds = ids))
+        }
+      }
+    }
+    viewModelScope.launch {
+      repo.recentSearches.collectLatest { recents ->
+        val current = _uiState.value as? CatalogUiState.Success ?: return@collectLatest
+        _uiState.value = current.copy(recentSearches = recents)
+      }
+    }
+  }
+
+  private fun observeFilters() {
+    viewModelScope.launch {
+      filterTrigger
+        .drop(1)
+        .debounce { if (it.search.isNotBlank()) 180L else 0L }
+        .distinctUntilChanged()
+        .flatMapLatest { req ->
+          flow {
+            val current = _uiState.value as? CatalogUiState.Success ?: return@flow
+            _uiState.value = current.copy(isRefreshingProducts = true, productsError = null)
+            val result = if (req.savedOnly) {
+              val ids = current.savedProductIds.toList()
+              val byIds = catalogRepository.getProductsByIds(ids)
+              when (byIds) {
+                is Result.Success -> Result.Success(
+                  com.buildose.android.data.CatalogSearchResult(
+                    products = byIds.data,
+                    totalCount = byIds.data.size,
+                    hasNextPage = false,
+                    endCursor = null,
+                  ),
+                )
+                is Result.Failure -> byIds
+              }
+            } else {
+              catalogRepository.searchProducts(
+                categoryId = req.categoryId,
+                brandId = req.brandId,
+                search = req.search,
+                sortBy = req.sortBy,
+                inStockOnly = req.inStockOnly,
+              )
+            }
+            emit(result)
+          }
+        }
+        .collectLatest { result ->
+          val latest = _uiState.value as? CatalogUiState.Success ?: return@collectLatest
+          _uiState.value = when (result) {
+            is Result.Success -> latest.copy(
+              products = result.data.products,
+              totalCount = result.data.totalCount,
+              isRefreshingProducts = false,
+              productsError = null,
+            )
+            is Result.Failure -> latest.copy(
+              isRefreshingProducts = false,
+              productsError = result.exception.message ?: "Failed to load products",
+            )
+          }
+        }
+    }
+  }
+
+  fun setAuthenticated(authenticated: Boolean) {
+    if (isAuthenticated == authenticated) return
+    isAuthenticated = authenticated
+    if (authenticated) {
+      viewModelScope.launch {
+        savedProductsRepository?.syncWithServer(true)
+        refreshActiveProject()
+      }
+    } else {
+      val current = _uiState.value as? CatalogUiState.Success ?: return
+      _uiState.value = current.copy(activeProject = null)
+    }
+  }
+
+  private suspend fun refreshActiveProject() {
+    val projRepo = projectsRepository ?: return
+    val projectsRes = projRepo.getProjects()
+    val current = _uiState.value as? CatalogUiState.Success ?: return
+    if (projectsRes is Result.Success) {
+      val preferredId = savedProductsRepository?.activeProjectId?.value
+      val active = projectsRes.data.firstOrNull { it.id == preferredId } ?: projectsRes.data.firstOrNull()
+      _uiState.value = current.copy(activeProject = active)
+    }
+  }
+
+  fun loadCatalog() {
+    viewModelScope.launch {
+      val cachedFilters = catalogRepository.getCachedFilters()
+      val cachedSearch = catalogRepository.getCachedSearch()
+      if (_uiState.value !is CatalogUiState.Success && cachedFilters != null && cachedSearch != null) {
+        _uiState.value = CatalogUiState.Success(
+          categories = cachedFilters.categories,
+          brands = cachedFilters.brands,
+          products = cachedSearch.products,
+          totalCount = cachedSearch.totalCount,
+          savedProductIds = savedProductsRepository?.savedIds?.value ?: emptySet(),
+          recentSearches = savedProductsRepository?.recentSearches?.value ?: emptyList(),
+          isRefreshingProducts = true,
+        )
+      } else {
+        _uiState.value = CatalogUiState.Loading
+      }
+
+      val filtersDeferred = async { catalogRepository.getCatalogFilters() }
+      val productsDeferred = async { catalogRepository.searchProducts() }
+      val projectsDeferred = if (isAuthenticated && projectsRepository != null) {
+        async { projectsRepository.getProjects() }
+      } else {
+        null
+      }
+
+      val filtersResult = filtersDeferred.await()
+      val productsResult = productsDeferred.await()
+      val projectsResult = projectsDeferred?.await()
+
+      _uiState.value = when {
+        productsResult is Result.Failure && _uiState.value !is CatalogUiState.Success -> {
+          CatalogUiState.Error(productsResult.exception)
+        }
+        else -> {
+          val filters = (filtersResult as? Result.Success)?.data
+          val searchData = (productsResult as? Result.Success)?.data
+          val projects = (projectsResult as? Result.Success)?.data.orEmpty()
+          val preferredId = savedProductsRepository?.activeProjectId?.value
+          val activeProj = projects.firstOrNull { it.id == preferredId } ?: projects.firstOrNull()
+          CatalogUiState.Success(
+            categories = filters?.categories.orEmpty(),
+            brands = filters?.brands.orEmpty(),
+            products = searchData?.products.orEmpty(),
+            totalCount = searchData?.totalCount ?: 0,
+            savedProductIds = savedProductsRepository?.savedIds?.value ?: emptySet(),
+            recentSearches = savedProductsRepository?.recentSearches?.value ?: emptyList(),
+            activeProject = activeProj,
+            isRefreshingProducts = false,
+          )
+        }
+      }
+    }
+  }
+
+  fun selectCategory(categoryId: String?) {
+    val current = _uiState.value as? CatalogUiState.Success ?: return
+    val nextCategory = if (current.selectedCategoryId == categoryId) null else categoryId
+    val updated = current.copy(
+      selectedCategoryId = nextCategory,
+      selectedSubcategoryId = null,
+      savedOnly = false,
+    )
+    _uiState.value = updated
+    emitTrigger(updated)
+  }
+
+  fun selectSubcategory(subcategoryId: String?) {
+    val current = _uiState.value as? CatalogUiState.Success ?: return
+    val next = if (current.selectedSubcategoryId == subcategoryId) null else subcategoryId
+    val updated = current.copy(selectedSubcategoryId = next, savedOnly = false)
+    _uiState.value = updated
+    emitTrigger(updated)
+  }
+
+  fun selectBrand(brandId: String?) {
+    val current = _uiState.value as? CatalogUiState.Success ?: return
+    val nextBrand = if (current.selectedBrandId == brandId) null else brandId
+    val updated = current.copy(selectedBrandId = nextBrand, savedOnly = false)
+    _uiState.value = updated
+    emitTrigger(updated)
+  }
+
+  fun onSearchQueryChange(query: String) {
+    val current = _uiState.value as? CatalogUiState.Success ?: return
+    val updated = current.copy(searchQuery = query, savedOnly = false)
+    _uiState.value = updated
+    emitTrigger(updated)
+  }
+
+  fun submitSearch(query: String) {
+    val clean = query.trim()
+    if (clean.isNotEmpty()) {
+      savedProductsRepository?.recordSearch(clean)
+    }
+    onSearchQueryChange(clean)
+  }
+
+  fun clearRecentSearches() {
+    savedProductsRepository?.clearRecentSearches()
+  }
+
+  fun applyFilterOptions(sortBy: ProductSortOption, inStockOnly: Boolean, brandId: String?) {
+    val current = _uiState.value as? CatalogUiState.Success ?: return
+    val updated = current.copy(
+      sortBy = sortBy,
+      inStockOnly = inStockOnly,
+      selectedBrandId = brandId,
+      savedOnly = false,
+    )
+    _uiState.value = updated
+    emitTrigger(updated)
+  }
+
+  fun toggleSavedOnly() {
+    val current = _uiState.value as? CatalogUiState.Success ?: return
+    val updated = current.copy(savedOnly = !current.savedOnly)
+    _uiState.value = updated
+    emitTrigger(updated)
+  }
+
+  fun toggleSaved(productId: String) {
+    savedProductsRepository?.toggleSaved(productId, isAuthenticated)
+  }
+
+  fun toggleCompare(productId: String) {
+    val current = _uiState.value as? CatalogUiState.Success ?: return
+    val list = current.compareProductIds
+    val next = when {
+      productId in list -> list - productId
+      list.size < 3 -> list + productId
+      else -> list.drop(1) + productId
+    }
+    _uiState.value = current.copy(compareProductIds = next)
+  }
+
+  fun clearCompare() {
+    val current = _uiState.value as? CatalogUiState.Success ?: return
+    _uiState.value = current.copy(compareProductIds = emptyList())
+  }
+
+  fun quickPinToActiveProject(product: ProductItem) {
+    val current = _uiState.value as? CatalogUiState.Success ?: return
+    val project = current.activeProject ?: return
+    val sku = product.skus.firstOrNull() ?: return
+    viewModelScope.launch {
+      val result = catalogRepository.addProjectSku(
+        projectId = project.id,
+        productSkuId = sku.id,
+        quantity = sku.moq.toString(),
+        unit = sku.unit,
+      )
+      val latest = _uiState.value as? CatalogUiState.Success ?: return@launch
+      val msg = when (result) {
+        is Result.Success -> "Pinned ${product.name} to ${project.name}"
+        is Result.Failure -> result.exception.message ?: "Unable to pin SKU"
+      }
+      _uiState.value = latest.copy(actionFeedback = msg)
+    }
+  }
+
+  fun clearFeedback() {
+    val current = _uiState.value as? CatalogUiState.Success ?: return
+    _uiState.value = current.copy(actionFeedback = null)
+  }
+
+  fun resetFilters() {
+    val current = _uiState.value as? CatalogUiState.Success ?: return
+    val updated = current.copy(
+      selectedCategoryId = null,
+      selectedSubcategoryId = null,
+      selectedBrandId = null,
+      searchQuery = "",
+      sortBy = ProductSortOption.RELEVANCE,
+      inStockOnly = false,
+      savedOnly = false,
+    )
+    _uiState.value = updated
+    emitTrigger(updated)
+  }
+
+  fun applyExternalFilter(categoryId: String?, brandId: String?, savedOnly: Boolean = false) {
+    val current = _uiState.value as? CatalogUiState.Success ?: return
+    val updated = current.copy(
+      selectedCategoryId = categoryId,
+      selectedSubcategoryId = null,
+      selectedBrandId = brandId,
+      searchQuery = "",
+      savedOnly = savedOnly,
+    )
+    _uiState.value = updated
+    emitTrigger(updated)
+  }
+
+  private fun emitTrigger(state: CatalogUiState.Success) {
+    triggerNonce++
+    filterTrigger.value = CatalogFilterTrigger(
+      categoryId = state.selectedSubcategoryId ?: state.selectedCategoryId,
+      brandId = state.selectedBrandId,
+      search = state.searchQuery,
+      sortBy = state.sortBy,
+      inStockOnly = state.inStockOnly,
+      savedOnly = state.savedOnly,
+      nonce = triggerNonce,
+    )
+  }
+}

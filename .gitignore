@@ -1,0 +1,38 @@
+# Compiled & Gradle artifacts
+*.iml
+.gradle/
+.kotlin/
+build/
+/build/
+**/build/
+/captures/
+.externalNativeBuild/
+.cxx/
+*.apk
+*.ap_
+*.aab
+*.dex
+*.hprof
+
+# Local environment & signing secrets
+local.properties
+/local.properties
+*.jks
+*.keystore
+
+# Android Studio / IntelliJ user-specific files
+/.idea/caches/
+/.idea/libraries/
+/.idea/modules.xml
+/.idea/workspace.xml
+/.idea/navEditor.xml
+/.idea/assetWizardSettings.xml
+/.idea/deploymentTargetSelector.xml
+/.idea/deviceManager.xml
+/.idea/gradle.xml
+/.idea/misc.xml
+.navigation/
+
+# OS metadata
+.DS_Store
+Thumbs.db

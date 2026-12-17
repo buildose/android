@@ -1,0 +1,1767 @@
+package com.buildose.android.ui.home
+
+import android.content.res.Configuration
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.ExperimentalSharedTransitionApi
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.consumeWindowInsets
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowForward
+import androidx.compose.material.icons.rounded.Architecture
+import androidx.compose.material.icons.rounded.Category
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.CloudOff
+import androidx.compose.material.icons.rounded.ExpandMore
+import androidx.compose.material.icons.rounded.Favorite
+import androidx.compose.material.icons.rounded.FavoriteBorder
+import androidx.compose.material.icons.rounded.GridView
+import androidx.compose.material.icons.rounded.History
+import androidx.compose.material.icons.rounded.Inventory2
+import androidx.compose.material.icons.rounded.Layers
+import androidx.compose.material.icons.rounded.LocalShipping
+import androidx.compose.material.icons.rounded.LocationOn
+import androidx.compose.material.icons.rounded.Notifications
+import androidx.compose.material.icons.rounded.Person
+import androidx.compose.material.icons.rounded.RequestQuote
+import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.Tune
+import androidx.compose.material.icons.rounded.Verified
+import androidx.compose.material3.Button
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
+import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.compose.dropUnlessResumed
+import androidx.lifecycle.viewmodel.compose.viewModel
+import com.buildose.android.data.AccountProfile
+import com.buildose.android.data.BrandSummary
+import com.buildose.android.data.CatalogCategory
+import com.buildose.android.data.ProductDealerItem
+import com.buildose.android.data.ProductItem
+import com.buildose.android.data.ProductSortOption
+import com.buildose.android.data.ProductSpecItem
+import com.buildose.android.data.ProjectSummary
+import com.buildose.android.di.BuildoseApplication
+import com.buildose.android.ui.components.BuildoseBrandMark
+import com.buildose.android.ui.components.BuildoseCircleIconButton
+import com.buildose.android.ui.components.BuildoseEmptyState
+import com.buildose.android.ui.components.BuildoseErrorState
+import com.buildose.android.ui.components.BuildoseFilterPillChip
+import com.buildose.android.ui.components.BuildoseHomeSkeleton
+import com.buildose.android.ui.components.BuildoseMaterialThumbnail
+import com.buildose.android.ui.components.BuildoseSectionHeader
+import com.buildose.android.ui.components.BuildoseSpecCard
+import com.buildose.android.ui.components.BuildoseStatusBadge
+import com.buildose.android.ui.components.BuildoseSwatchDot
+import com.buildose.android.ui.components.BuildoseTechSpecChip
+import com.buildose.android.ui.components.LocalAnimatedVisibilityScope
+import com.buildose.android.ui.components.LocalSharedTransitionScope
+import com.buildose.android.ui.components.StatusTone
+import com.buildose.android.ui.theme.BuildoseCharcoal
+import com.buildose.android.ui.theme.BuildoseTerracotta
+import com.buildose.android.ui.theme.BuildoseTheme
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.emptyFlow
+
+@Composable
+fun HomeScreen(
+  isAuthenticated: Boolean,
+  onBrowseCatalog: (categoryId: String?, brandId: String?) -> Unit,
+  onOpenSaved: () -> Unit = { onBrowseCatalog(null, null) },
+  onOpenProjects: () -> Unit,
+  onOpenRfqs: () -> Unit,
+  onOpenOrders: () -> Unit,
+  onOpenProduct: (String) -> Unit,
+  onOpenProject: (String) -> Unit,
+  onOpenAccount: () -> Unit,
+  onSignInClick: () -> Unit,
+  modifier: Modifier = Modifier,
+  contentBottomPadding: Dp = 0.dp,
+  reselectEvents: Flow<Unit> = emptyFlow(),
+  viewModel: HomeViewModel = viewModel {
+    val container = BuildoseApplication.getContainer()
+    HomeViewModel(
+      catalogRepository = container.catalogRepository,
+      projectsRepository = container.projectsRepository,
+      ordersRepository = container.ordersRepository,
+      accountRepository = container.accountRepository,
+      savedProductsRepository = container.savedProductsRepository,
+    )
+  },
+) {
+  LaunchedEffect(isAuthenticated) {
+    viewModel.setAuthenticated(isAuthenticated)
+  }
+
+  val listState = rememberLazyListState()
+  LaunchedEffect(reselectEvents) {
+    reselectEvents.collect {
+      listState.animateScrollToItem(0)
+    }
+  }
+
+  val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+  HomeScreenContent(
+    uiState = uiState,
+    isAuthenticated = isAuthenticated,
+    listState = listState,
+    onRefresh = { viewModel.refresh() },
+    onRetry = { viewModel.retry() },
+    onSearchQueryChange = { viewModel.onSearchQueryChange(it) },
+    onSubmitSearch = { viewModel.submitSearch(it) },
+    onClearRecentSearches = { viewModel.clearRecentSearches() },
+    onToggleSaved = { viewModel.toggleSaved(it) },
+    onSelectCategory = { viewModel.selectCategory(it) },
+    onSelectSubcategory = { viewModel.selectSubcategory(it) },
+    onSelectBrand = { viewModel.selectBrand(it) },
+    onApplyFilters = { sort, stock, brand -> viewModel.applyFilters(sort, stock, brand) },
+    onResetFilters = { viewModel.resetDiscoveryFilters() },
+    onBrowseCatalog = onBrowseCatalog,
+    onOpenSaved = onOpenSaved,
+    onOpenProjects = onOpenProjects,
+    onOpenRfqs = onOpenRfqs,
+    onOpenOrders = onOpenOrders,
+    onOpenProduct = onOpenProduct,
+    onOpenProject = onOpenProject,
+    onOpenAccount = onOpenAccount,
+    onSignInClick = onSignInClick,
+    contentBottomPadding = contentBottomPadding,
+    modifier = modifier,
+  )
+}
+
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
+@Composable
+internal fun HomeScreenContent(
+  uiState: HomeUiState,
+  isAuthenticated: Boolean,
+  onRefresh: () -> Unit,
+  onRetry: () -> Unit,
+  onSearchQueryChange: (String) -> Unit,
+  onSubmitSearch: (String) -> Unit,
+  onClearRecentSearches: () -> Unit,
+  onToggleSaved: (String) -> Unit,
+  onSelectCategory: (String?) -> Unit,
+  onSelectSubcategory: (String?) -> Unit,
+  onSelectBrand: (String?) -> Unit,
+  onApplyFilters: (ProductSortOption, Boolean, String?) -> Unit,
+  onResetFilters: () -> Unit,
+  onBrowseCatalog: (categoryId: String?, brandId: String?) -> Unit,
+  onOpenSaved: () -> Unit,
+  onOpenProjects: () -> Unit,
+  onOpenRfqs: () -> Unit,
+  onOpenOrders: () -> Unit,
+  onOpenProduct: (String) -> Unit,
+  onOpenProject: (String) -> Unit,
+  onOpenAccount: () -> Unit,
+  onSignInClick: () -> Unit,
+  modifier: Modifier = Modifier,
+  listState: LazyListState = rememberLazyListState(),
+  contentBottomPadding: Dp = 0.dp,
+) {
+  val haptics = LocalHapticFeedback.current
+  val focusManager = LocalFocusManager.current
+  var isSearchFocused by remember { mutableStateOf(false) }
+  var showFilterSheet by remember { mutableStateOf(false) }
+
+  val successState = uiState as? HomeUiState.Success
+  val topProject = successState?.projects?.firstOrNull()
+  val locationLabel = when {
+    topProject != null && !topProject.pincode.isNullOrBlank() && !topProject.city.isNullOrBlank() ->
+      "${topProject.pincode} · ${topProject.city}"
+    topProject?.city != null -> topProject.city
+    successState?.profile?.location != null -> successState.profile.location
+    else -> "Select Site PIN"
+  }
+
+  if (showFilterSheet && successState != null) {
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    var draftSort by remember(successState.sortBy) { mutableStateOf(successState.sortBy) }
+    var draftInStock by remember(successState.inStockOnly) { mutableStateOf(successState.inStockOnly) }
+    var draftBrand by remember(successState.selectedBrandId) { mutableStateOf(successState.selectedBrandId) }
+
+    ModalBottomSheet(
+      onDismissRequest = { showFilterSheet = false },
+      sheetState = sheetState,
+      containerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
+      shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
+    ) {
+      Column(
+        modifier = Modifier
+          .fillMaxWidth()
+          .navigationBarsPadding()
+          .padding(horizontal = 20.dp)
+          .padding(bottom = 24.dp),
+        verticalArrangement = Arrangement.spacedBy(18.dp),
+      ) {
+        Row(
+          modifier = Modifier.fillMaxWidth(),
+          horizontalArrangement = Arrangement.SpaceBetween,
+          verticalAlignment = Alignment.CenterVertically,
+        ) {
+          Text(
+            text = "Filter & Sort Materials",
+            style = MaterialTheme.typography.titleLarge,
+            fontWeight = FontWeight.Bold,
+          )
+          TextButton(
+            onClick = {
+              draftSort = ProductSortOption.RELEVANCE
+              draftInStock = false
+              draftBrand = null
+            },
+          ) {
+            Text("Reset")
+          }
+        }
+
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+          Text("Sort By", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+          FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+          ) {
+            ProductSortOption.entries.forEach { option ->
+              BuildoseFilterPillChip(
+                label = option.label,
+                selected = draftSort == option,
+                onClick = {
+                  haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                  draftSort = option
+                },
+              )
+            }
+          }
+        }
+
+        if (successState.brands.isNotEmpty()) {
+          Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text("Brand House", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+              item {
+                BuildoseFilterPillChip(
+                  label = "All Brands",
+                  selected = draftBrand == null,
+                  onClick = { draftBrand = null },
+                )
+              }
+              items(successState.brands, key = { it.id }) { brand ->
+                BuildoseFilterPillChip(
+                  label = brand.name,
+                  selected = draftBrand == brand.id,
+                  onClick = { draftBrand = if (draftBrand == brand.id) null else brand.id },
+                )
+              }
+            }
+          }
+        }
+
+        Row(
+          modifier = Modifier.fillMaxWidth(),
+          horizontalArrangement = Arrangement.SpaceBetween,
+          verticalAlignment = Alignment.CenterVertically,
+        ) {
+          Column {
+            Text("In-Stock SKUs Only", style = MaterialTheme.typography.titleSmall)
+            Text(
+              "Show materials currently ready to dispatch",
+              style = MaterialTheme.typography.bodySmall,
+              color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+          }
+          Switch(checked = draftInStock, onCheckedChange = { draftInStock = it })
+        }
+
+        Button(
+          onClick = {
+            haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+            showFilterSheet = false
+            onApplyFilters(draftSort, draftInStock, draftBrand)
+          },
+          shape = CircleShape,
+          modifier = Modifier
+            .fillMaxWidth()
+            .height(50.dp),
+        ) {
+          Text("Apply Filters", style = MaterialTheme.typography.labelLarge)
+        }
+      }
+    }
+  }
+
+  Scaffold(
+    modifier = modifier.fillMaxSize(),
+    contentWindowInsets = WindowInsets(0, 0, 0, 0),
+    containerColor = MaterialTheme.colorScheme.background,
+    topBar = {
+      Column(
+        modifier = Modifier
+          .fillMaxWidth()
+          .background(MaterialTheme.colorScheme.background)
+          .statusBarsPadding(),
+      ) {
+        HomeTopHeader(
+          locationLabel = locationLabel,
+          isAuthenticated = isAuthenticated,
+          hasSavedItems = successState?.savedProductIds?.isNotEmpty() == true,
+          onLocationClick = {
+            if (isAuthenticated) onOpenProjects() else onSignInClick()
+          },
+          onSavedClick = onOpenSaved,
+          onAccountClick = dropUnlessResumed { onOpenAccount() },
+        )
+
+        StickySearchBar(
+          query = successState?.searchQuery.orEmpty(),
+          hasActiveAdvancedFilters = successState != null &&
+            (successState.sortBy != ProductSortOption.RELEVANCE || successState.inStockOnly),
+          onFocusChange = { isSearchFocused = it },
+          onQueryChange = onSearchQueryChange,
+          onSubmit = {
+            focusManager.clearFocus()
+            isSearchFocused = false
+            onSubmitSearch(successState?.searchQuery.orEmpty())
+          },
+          onFilterClick = { showFilterSheet = true },
+        )
+
+        AnimatedVisibility(
+          visible = isSearchFocused && successState != null &&
+            (successState.recentSearches.isNotEmpty() || successState.brands.isNotEmpty()),
+          enter = expandVertically() + fadeIn(),
+          exit = shrinkVertically() + fadeOut(),
+        ) {
+          successState?.let { state ->
+            SearchSuggestionsDrawer(
+              recentSearches = state.recentSearches,
+              brands = state.brands.take(6),
+              onPickQuery = { q ->
+                focusManager.clearFocus()
+                isSearchFocused = false
+                onSubmitSearch(q)
+              },
+              onPickBrand = { brandId ->
+                focusManager.clearFocus()
+                isSearchFocused = false
+                onSelectBrand(brandId)
+              },
+              onClearRecents = onClearRecentSearches,
+            )
+          }
+        }
+        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+      }
+    },
+  ) { innerPadding ->
+    when (uiState) {
+      is HomeUiState.Loading -> {
+        BuildoseHomeSkeleton(
+          modifier = Modifier
+            .padding(innerPadding)
+            .padding(bottom = contentBottomPadding),
+        )
+      }
+
+      is HomeUiState.Error -> {
+        BuildoseErrorState(
+          icon = Icons.Rounded.CloudOff,
+          title = "Unable to load discovery hub",
+          message = uiState.throwable.message ?: "Check your connection and try again.",
+          onRetry = onRetry,
+          modifier = Modifier
+            .padding(innerPadding)
+            .padding(bottom = contentBottomPadding),
+        )
+      }
+
+      is HomeUiState.Success -> {
+        val hasDiscoveryFilter = uiState.searchQuery.isNotBlank() ||
+          uiState.selectedCategoryId != null ||
+          uiState.selectedSubcategoryId != null ||
+          uiState.selectedBrandId != null ||
+          uiState.sortBy != ProductSortOption.RELEVANCE ||
+          uiState.inStockOnly
+
+        val selectedRootCategory = uiState.categories.firstOrNull { it.id == uiState.selectedCategoryId }
+
+        PullToRefreshBox(
+          isRefreshing = uiState.isRefreshing,
+          onRefresh = onRefresh,
+          modifier = Modifier
+            .fillMaxSize()
+            .padding(top = innerPadding.calculateTopPadding()),
+        ) {
+          LazyColumn(
+            state = listState,
+            modifier = Modifier
+              .fillMaxSize()
+              .consumeWindowInsets(innerPadding),
+            contentPadding = PaddingValues(
+              top = 16.dp,
+              bottom = innerPadding.calculateBottomPadding() + contentBottomPadding + 28.dp,
+            ),
+            verticalArrangement = Arrangement.spacedBy(24.dp),
+          ) {
+            if (uiState.isFilteringProducts) {
+              item(key = "filtering_bar") {
+                LinearProgressIndicator(
+                  modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp),
+                )
+              }
+            }
+
+            if (!hasDiscoveryFilter) {
+              item(key = "editorial_lookbook") {
+                EditorialLookbookCard(
+                  featuredProduct = uiState.featuredProducts.firstOrNull(),
+                  cityLabel = topProject?.city ?: uiState.profile?.location,
+                  totalProducts = uiState.totalProductCount.takeIf { it > 0 } ?: uiState.products.size,
+                  onClick = {
+                    val lead = uiState.featuredProducts.firstOrNull()
+                    if (lead != null) onOpenProduct(lead.id) else onBrowseCatalog(null, null)
+                  },
+                  modifier = Modifier.padding(horizontal = 16.dp),
+                )
+              }
+            }
+
+            if (uiState.categories.isNotEmpty()) {
+              item(key = "categories_rail") {
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                  SectionHeaderRow(
+                    title = "Browse by Architectural Trade",
+                    actionLabel = "All ${uiState.categories.size}",
+                    onActionClick = { onBrowseCatalog(null, null) },
+                    modifier = Modifier.padding(horizontal = 16.dp),
+                  )
+                  LazyRow(
+                    contentPadding = PaddingValues(horizontal = 16.dp),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                  ) {
+                    items(uiState.categories, key = { it.id }) { category ->
+                      CategoryThumbnailTile(
+                        category = category,
+                        selected = category.id == uiState.selectedCategoryId,
+                        onClick = {
+                          haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                          onSelectCategory(category.id)
+                        },
+                      )
+                    }
+                  }
+
+                  AnimatedVisibility(
+                    visible = selectedRootCategory != null && selectedRootCategory.children.isNotEmpty(),
+                    enter = expandVertically() + fadeIn(),
+                    exit = shrinkVertically() + fadeOut(),
+                  ) {
+                    selectedRootCategory?.let { root ->
+                      LazyRow(
+                        contentPadding = PaddingValues(horizontal = 16.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        modifier = Modifier.padding(top = 4.dp),
+                      ) {
+                        item(key = "sub_all_${root.id}") {
+                          BuildoseFilterPillChip(
+                            label = "All ${root.name}",
+                            selected = uiState.selectedSubcategoryId == null,
+                            onClick = { onSelectSubcategory(null) },
+                          )
+                        }
+                        items(root.children, key = { it.id }) { sub ->
+                          val label = if (sub.productsCount > 0) "${sub.name} (${sub.productsCount})" else sub.name
+                          BuildoseFilterPillChip(
+                            label = label,
+                            selected = uiState.selectedSubcategoryId == sub.id,
+                            onClick = {
+                              haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                              onSelectSubcategory(sub.id)
+                            },
+                          )
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+
+            if (!hasDiscoveryFilter && uiState.featuredProducts.isNotEmpty()) {
+              item(key = "featured_carousel") {
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                  SectionHeaderRow(
+                    title = "Featured Materials",
+                    actionLabel = "View catalog",
+                    onActionClick = { onBrowseCatalog(null, null) },
+                    modifier = Modifier.padding(horizontal = 16.dp),
+                  )
+                  LazyRow(
+                    contentPadding = PaddingValues(horizontal = 16.dp),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                  ) {
+                    items(uiState.featuredProducts, key = { it.id }) { product ->
+                      FeaturedMaterialCard(
+                        product = product,
+                        isSaved = product.id in uiState.savedProductIds || product.isFavorited,
+                        onToggleSave = {
+                          haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                          onToggleSaved(product.id)
+                        },
+                        onClick = dropUnlessResumed { onOpenProduct(product.id) },
+                      )
+                    }
+                  }
+                }
+              }
+            }
+
+            if (!hasDiscoveryFilter) {
+              item(key = "quick_actions") {
+                QuickActionsSection(
+                  isAuthenticated = isAuthenticated,
+                  topProject = topProject,
+                  productCount = uiState.totalProductCount.takeIf { it > 0 } ?: uiState.products.size,
+                  categoryCount = uiState.categories.size,
+                  orderCount = uiState.orders.size,
+                  onContinueProject = {
+                    if (topProject != null) onOpenProject(topProject.id) else onOpenProjects()
+                  },
+                  onOpenRfqs = onOpenRfqs,
+                  onOpenOrders = onOpenOrders,
+                  onOpenCatalog = { onBrowseCatalog(null, null) },
+                  modifier = Modifier.padding(horizontal = 16.dp),
+                )
+              }
+            }
+
+            if (uiState.searchQuery.isBlank() && uiState.selectedCategoryId == null && uiState.brands.isNotEmpty()) {
+              item(key = "brands_row_section") {
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                  SectionHeaderRow(
+                    title = "Verified Brand Houses",
+                    actionLabel = "Explore",
+                    onActionClick = { onBrowseCatalog(null, null) },
+                    modifier = Modifier.padding(horizontal = 16.dp),
+                  )
+                  LazyRow(
+                    contentPadding = PaddingValues(horizontal = 16.dp),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                  ) {
+                    items(uiState.brands, key = { it.id }) { brand ->
+                      HomeBrandCard(
+                        brand = brand,
+                        selected = uiState.selectedBrandId == brand.id,
+                        onClick = {
+                          haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                          onSelectBrand(brand.id)
+                        },
+                      )
+                    }
+                  }
+                }
+              }
+            }
+
+            item(key = "spec_feed_header") {
+              val feedCount = uiState.totalProductCount.takeIf { it > 0 } ?: uiState.products.size
+              BuildoseSectionHeader(
+                title = if (hasDiscoveryFilter) {
+                  "Matching Materials ($feedCount)"
+                } else {
+                  "Material Specification Feed"
+                },
+                actionLabel = if (hasDiscoveryFilter) "Reset" else "Full Catalog",
+                onActionClick = {
+                  if (hasDiscoveryFilter) onResetFilters() else onBrowseCatalog(null, null)
+                },
+                modifier = Modifier.padding(horizontal = 16.dp),
+              )
+            }
+
+            if (uiState.products.isEmpty()) {
+              item(key = "products_empty") {
+                Box(
+                  modifier = Modifier
+                    .fillMaxWidth()
+                    .height(220.dp),
+                ) {
+                  BuildoseEmptyState(
+                    icon = Icons.Rounded.Inventory2,
+                    title = "No matching materials",
+                    subtitle = "Try another material keyword, grade, brand, or reset filters.",
+                    actionLabel = "Reset filters",
+                    onActionClick = onResetFilters,
+                  )
+                }
+              }
+            } else {
+              items(uiState.products, key = { it.id }) { product ->
+                SpecificationFeedCard(
+                  product = product,
+                  isSaved = product.id in uiState.savedProductIds || product.isFavorited,
+                  onToggleSave = {
+                    haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    onToggleSaved(product.id)
+                  },
+                  onClick = dropUnlessResumed { onOpenProduct(product.id) },
+                  modifier = Modifier.padding(horizontal = 16.dp),
+                )
+              }
+            }
+
+            if (!hasDiscoveryFilter && uiState.dealers.isNotEmpty()) {
+              item(key = "dealers_section") {
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                  BuildoseSectionHeader(
+                    title = "Authorized Supply Dealers",
+                    modifier = Modifier.padding(horizontal = 16.dp),
+                  )
+                  LazyRow(
+                    contentPadding = PaddingValues(horizontal = 16.dp),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                  ) {
+                    items(uiState.dealers, key = { it.id }) { dealer ->
+                      HomeDealerCard(dealer = dealer)
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}
+
+@Composable
+private fun HomeTopHeader(
+  locationLabel: String,
+  isAuthenticated: Boolean,
+  hasSavedItems: Boolean,
+  onLocationClick: () -> Unit,
+  onSavedClick: () -> Unit,
+  onAccountClick: () -> Unit,
+) {
+  Row(
+    modifier = Modifier
+      .fillMaxWidth()
+      .padding(horizontal = 16.dp, vertical = 10.dp),
+    verticalAlignment = Alignment.CenterVertically,
+    horizontalArrangement = Arrangement.SpaceBetween,
+  ) {
+    Row(
+      modifier = Modifier.weight(1f),
+      verticalAlignment = Alignment.CenterVertically,
+      horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+      BuildoseBrandMark(size = 32.dp)
+      Text(
+        text = "Buildose",
+        style = MaterialTheme.typography.titleLarge,
+        fontWeight = FontWeight.Bold,
+        color = MaterialTheme.colorScheme.onSurface,
+        maxLines = 1,
+      )
+      Surface(
+        onClick = onLocationClick,
+        shape = CircleShape,
+        color = MaterialTheme.colorScheme.surfaceContainer,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+      ) {
+        Row(
+          modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+          verticalAlignment = Alignment.CenterVertically,
+          horizontalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+          Icon(
+            imageVector = Icons.Rounded.LocationOn,
+            contentDescription = null,
+            tint = BuildoseTerracotta,
+            modifier = Modifier.size(14.dp),
+          )
+          Text(
+            text = locationLabel,
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurface,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+          )
+          Icon(
+            imageVector = Icons.Rounded.ExpandMore,
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.size(14.dp),
+          )
+        }
+      }
+    }
+
+    Row(
+      verticalAlignment = Alignment.CenterVertically,
+      horizontalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+      BuildoseCircleIconButton(
+        icon = if (hasSavedItems) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
+        contentDescription = "Saved materials",
+        onClick = onSavedClick,
+        iconTint = if (hasSavedItems) BuildoseTerracotta else MaterialTheme.colorScheme.onSurface,
+        showDot = hasSavedItems,
+      )
+      BuildoseCircleIconButton(
+        icon = if (isAuthenticated) Icons.Rounded.Person else Icons.Rounded.Notifications,
+        contentDescription = "Account",
+        onClick = onAccountClick,
+        showDot = !isAuthenticated,
+      )
+    }
+  }
+}
+
+@Composable
+private fun StickySearchBar(
+  query: String,
+  hasActiveAdvancedFilters: Boolean,
+  onFocusChange: (Boolean) -> Unit,
+  onQueryChange: (String) -> Unit,
+  onSubmit: () -> Unit,
+  onFilterClick: () -> Unit,
+) {
+  Box(
+    modifier = Modifier
+      .fillMaxWidth()
+      .padding(horizontal = 16.dp, vertical = 10.dp),
+  ) {
+    Surface(
+      shape = CircleShape,
+      color = MaterialTheme.colorScheme.surfaceContainer,
+      border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+      modifier = Modifier.fillMaxWidth(),
+    ) {
+      Row(
+        modifier = Modifier
+          .fillMaxWidth()
+          .padding(start = 14.dp, end = 6.dp, top = 6.dp, bottom = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+      ) {
+        Icon(
+          imageVector = Icons.Rounded.Search,
+          contentDescription = null,
+          tint = MaterialTheme.colorScheme.onSurfaceVariant,
+          modifier = Modifier.size(20.dp),
+        )
+        Box(
+          modifier = Modifier.weight(1f),
+          contentAlignment = Alignment.CenterStart,
+        ) {
+          if (query.isEmpty()) {
+            Text(
+              text = "Search tiles, stone, sanitaryware, SKU...",
+              style = MaterialTheme.typography.bodyMedium,
+              color = MaterialTheme.colorScheme.onSurfaceVariant,
+              maxLines = 1,
+              overflow = TextOverflow.Ellipsis,
+            )
+          }
+          BasicTextField(
+            value = query,
+            onValueChange = onQueryChange,
+            singleLine = true,
+            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+            keyboardActions = KeyboardActions(onSearch = { onSubmit() }),
+            textStyle = MaterialTheme.typography.bodyMedium.copy(
+              color = MaterialTheme.colorScheme.onSurface,
+            ),
+            cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
+            modifier = Modifier
+              .fillMaxWidth()
+              .onFocusChanged { onFocusChange(it.isFocused) },
+          )
+        }
+        if (query.isNotEmpty()) {
+          IconButton(
+            onClick = { onQueryChange("") },
+            modifier = Modifier.size(32.dp),
+          ) {
+            Icon(
+              imageVector = Icons.Rounded.Close,
+              contentDescription = "Clear search",
+              modifier = Modifier.size(18.dp),
+            )
+          }
+        }
+        Surface(
+          onClick = onFilterClick,
+          modifier = Modifier.size(32.dp),
+          shape = CircleShape,
+          color = if (hasActiveAdvancedFilters) {
+            MaterialTheme.colorScheme.primaryContainer
+          } else {
+            MaterialTheme.colorScheme.surfaceContainerLowest
+          },
+          border = BorderStroke(
+            width = 1.dp,
+            color = if (hasActiveAdvancedFilters) BuildoseTerracotta else MaterialTheme.colorScheme.outlineVariant,
+          ),
+        ) {
+          Box(contentAlignment = Alignment.Center) {
+            Icon(
+              imageVector = Icons.Rounded.Tune,
+              contentDescription = "Filter & sort materials",
+              tint = if (hasActiveAdvancedFilters) {
+                MaterialTheme.colorScheme.onPrimaryContainer
+              } else {
+                MaterialTheme.colorScheme.onSurface
+              },
+              modifier = Modifier.size(18.dp),
+            )
+          }
+        }
+      }
+    }
+  }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun SearchSuggestionsDrawer(
+  recentSearches: List<String>,
+  brands: List<BrandSummary>,
+  onPickQuery: (String) -> Unit,
+  onPickBrand: (String) -> Unit,
+  onClearRecents: () -> Unit,
+) {
+  Column(
+    modifier = Modifier
+      .fillMaxWidth()
+      .background(MaterialTheme.colorScheme.surfaceContainerLow)
+      .padding(horizontal = 16.dp, vertical = 10.dp),
+    verticalArrangement = Arrangement.spacedBy(10.dp),
+  ) {
+    if (recentSearches.isNotEmpty()) {
+      Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically,
+      ) {
+        Text(
+          text = "Recent Searches",
+          style = MaterialTheme.typography.labelSmall,
+          color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Text(
+          text = "Clear",
+          style = MaterialTheme.typography.labelSmall,
+          color = MaterialTheme.colorScheme.primary,
+          modifier = Modifier.clickable(onClick = onClearRecents),
+        )
+      }
+      FlowRow(
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+      ) {
+        recentSearches.forEach { term ->
+          BuildoseFilterPillChip(
+            label = term,
+            selected = false,
+            onClick = { onPickQuery(term) },
+            leadingIcon = {
+              Icon(
+                imageVector = Icons.Rounded.History,
+                contentDescription = null,
+                modifier = Modifier.size(14.dp),
+              )
+            },
+          )
+        }
+      }
+    }
+
+    if (brands.isNotEmpty()) {
+      Text(
+        text = "Quick Brand Filter",
+        style = MaterialTheme.typography.labelSmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+      )
+      LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        items(brands, key = { "sugg_${it.id}" }) { brand ->
+          BuildoseFilterPillChip(
+            label = brand.name,
+            selected = false,
+            onClick = { onPickBrand(brand.id) },
+          )
+        }
+      }
+    }
+  }
+}
+
+@Composable
+private fun SectionHeaderRow(
+  title: String,
+  actionLabel: String,
+  onActionClick: () -> Unit,
+  modifier: Modifier = Modifier,
+) {
+  Row(
+    modifier = modifier.fillMaxWidth(),
+    verticalAlignment = Alignment.CenterVertically,
+    horizontalArrangement = Arrangement.SpaceBetween,
+  ) {
+    Text(
+      text = title,
+      style = MaterialTheme.typography.titleMedium,
+      fontWeight = FontWeight.Bold,
+      color = MaterialTheme.colorScheme.onSurface,
+    )
+    TextButton(
+      onClick = onActionClick,
+      contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
+    ) {
+      Text(
+        text = actionLabel,
+        style = MaterialTheme.typography.labelMedium,
+        color = MaterialTheme.colorScheme.primary,
+      )
+    }
+  }
+}
+
+@Composable
+private fun EditorialLookbookCard(
+  featuredProduct: ProductItem?,
+  cityLabel: String?,
+  totalProducts: Int,
+  onClick: () -> Unit,
+  modifier: Modifier = Modifier,
+) {
+  BuildoseSpecCard(onClick = onClick, modifier = modifier) {
+    val heroImage = featuredProduct?.imageUrls?.firstOrNull()
+    Box(
+      modifier = Modifier
+        .fillMaxWidth()
+        .height(196.dp)
+        .background(MaterialTheme.colorScheme.surfaceContainerLowest),
+    ) {
+      if (heroImage != null) {
+        BuildoseMaterialThumbnail(
+          imageUrl = heroImage,
+          contentDescription = featuredProduct.name,
+          shape = RoundedCornerShape(0.dp),
+          modifier = Modifier.fillMaxSize(),
+        )
+      } else {
+        Box(
+          modifier = Modifier
+            .fillMaxSize()
+            .background(BuildoseCharcoal)
+            .padding(20.dp),
+        ) {
+          Column(
+            modifier = Modifier.align(Alignment.BottomStart),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+          ) {
+            BuildoseStatusBadge(
+              label = featuredProduct?.categoryName ?: "MATERIAL STUDIO",
+              tone = StatusTone.PRIMARY,
+            )
+            Text(
+              text = featuredProduct?.brandName ?: "Architectural Catalog",
+              style = MaterialTheme.typography.headlineMedium,
+              color = Color.White,
+            )
+          }
+        }
+      }
+    }
+
+    Row(
+      modifier = Modifier
+        .fillMaxWidth()
+        .padding(16.dp),
+      verticalAlignment = Alignment.CenterVertically,
+      horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+      Column(
+        modifier = Modifier.weight(1f),
+        verticalArrangement = Arrangement.spacedBy(2.dp),
+      ) {
+        Text(
+          text = featuredProduct?.categoryName ?: "2026 Material Series",
+          style = MaterialTheme.typography.labelSmall,
+          color = MaterialTheme.colorScheme.primary,
+          fontWeight = FontWeight.SemiBold,
+        )
+        Text(
+          text = featuredProduct?.name ?: "Verified Architectural Materials",
+          style = MaterialTheme.typography.headlineMedium,
+          color = MaterialTheme.colorScheme.onSurface,
+          maxLines = 2,
+          overflow = TextOverflow.Ellipsis,
+        )
+        val sub = buildString {
+          append(
+            if (totalProducts > 0) "$totalProducts verified specifications" else "Browse structural & finish SKUs",
+          )
+          if (!cityLabel.isNullOrBlank()) append(" · $cityLabel")
+        }
+        Text(
+          text = sub,
+          style = MaterialTheme.typography.bodySmall,
+          color = MaterialTheme.colorScheme.onSurfaceVariant,
+          maxLines = 1,
+          overflow = TextOverflow.Ellipsis,
+        )
+      }
+      Surface(
+        onClick = onClick,
+        modifier = Modifier.size(40.dp),
+        shape = CircleShape,
+        color = MaterialTheme.colorScheme.surfaceContainer,
+      ) {
+        Box(contentAlignment = Alignment.Center) {
+          Icon(
+            imageVector = Icons.AutoMirrored.Rounded.ArrowForward,
+            contentDescription = "Open featured material",
+            tint = MaterialTheme.colorScheme.onSurface,
+            modifier = Modifier.size(20.dp),
+          )
+        }
+      }
+    }
+  }
+}
+
+@Composable
+private fun CategoryThumbnailTile(
+  category: CatalogCategory,
+  selected: Boolean,
+  onClick: () -> Unit,
+) {
+  Column(
+    modifier = Modifier
+      .width(80.dp)
+      .clickable(onClick = onClick),
+    verticalArrangement = Arrangement.spacedBy(6.dp),
+  ) {
+    Surface(
+      modifier = Modifier.size(80.dp),
+      shape = RoundedCornerShape(16.dp),
+      color = MaterialTheme.colorScheme.surfaceContainerLowest,
+      border = BorderStroke(
+        width = if (selected) 2.dp else 1.dp,
+        color = if (selected) BuildoseTerracotta else MaterialTheme.colorScheme.outlineVariant,
+      ),
+    ) {
+      BuildoseMaterialThumbnail(
+        imageUrl = category.imageUrl,
+        contentDescription = category.name,
+        fallbackIcon = Icons.Rounded.Category,
+        shape = RoundedCornerShape(16.dp),
+        modifier = Modifier.fillMaxSize(),
+      )
+    }
+    Text(
+      text = category.name,
+      style = MaterialTheme.typography.labelSmall,
+      color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+      fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+      maxLines = 2,
+      overflow = TextOverflow.Ellipsis,
+    )
+  }
+}
+
+@OptIn(ExperimentalSharedTransitionApi::class)
+@Composable
+private fun FeaturedMaterialCard(
+  product: ProductItem,
+  isSaved: Boolean,
+  onToggleSave: () -> Unit,
+  onClick: () -> Unit,
+) {
+  val sharedScope = LocalSharedTransitionScope.current
+  val animScope = LocalAnimatedVisibilityScope.current
+  val thumbMod = if (sharedScope != null && animScope != null) {
+    with(sharedScope) {
+      Modifier.sharedElement(
+        sharedContentState = rememberSharedContentState(key = "product_hero_${product.id}"),
+        animatedVisibilityScope = animScope,
+      )
+    }
+  } else {
+    Modifier
+  }
+
+  BuildoseSpecCard(
+    onClick = onClick,
+    modifier = Modifier.width(208.dp),
+  ) {
+    Box(
+      modifier = Modifier
+        .fillMaxWidth()
+        .height(176.dp)
+        .background(MaterialTheme.colorScheme.surfaceContainerLowest)
+        .then(thumbMod),
+    ) {
+      BuildoseMaterialThumbnail(
+        imageUrl = product.imageUrls.firstOrNull(),
+        contentDescription = product.name,
+        fallbackIcon = Icons.Rounded.Layers,
+        fallbackLabel = product.brandName,
+        shape = RoundedCornerShape(0.dp),
+        modifier = Modifier.fillMaxSize(),
+      )
+      Surface(
+        onClick = onToggleSave,
+        modifier = Modifier
+          .align(Alignment.TopEnd)
+          .padding(10.dp)
+          .size(32.dp),
+        shape = CircleShape,
+        color = MaterialTheme.colorScheme.surfaceContainerLowest,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+      ) {
+        Box(contentAlignment = Alignment.Center) {
+          Icon(
+            imageVector = if (isSaved) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
+            contentDescription = if (isSaved) "Remove bookmark" else "Bookmark ${product.name}",
+            tint = if (isSaved) BuildoseTerracotta else MaterialTheme.colorScheme.onSurface,
+            modifier = Modifier.size(17.dp),
+          )
+        }
+      }
+    }
+
+    Column(
+      modifier = Modifier.padding(12.dp),
+      verticalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+      Text(
+        text = product.brandName,
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis,
+      )
+      Text(
+        text = product.name,
+        style = MaterialTheme.typography.titleSmall,
+        color = MaterialTheme.colorScheme.onSurface,
+        maxLines = 2,
+        overflow = TextOverflow.Ellipsis,
+      )
+      Row(
+        modifier = Modifier
+          .fillMaxWidth()
+          .padding(top = 4.dp),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically,
+      ) {
+        val priceText = if (product.startingPrice == "Quote on request") {
+          "Quote Only"
+        } else {
+          "${product.startingPrice} / ${product.unit}"
+        }
+        Text(
+          text = priceText,
+          style = MaterialTheme.typography.labelLarge,
+          color = if (product.startingPrice == "Quote on request") {
+            MaterialTheme.colorScheme.primary
+          } else {
+            MaterialTheme.colorScheme.onSurface
+          },
+          maxLines = 1,
+          overflow = TextOverflow.Ellipsis,
+          modifier = Modifier.weight(1f),
+        )
+        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+          val swatchSkus = product.skus.take(3)
+          if (swatchSkus.isEmpty()) {
+            BuildoseSwatchDot(hex = null, fallbackIndex = 0, size = 10.dp)
+          } else {
+            swatchSkus.forEachIndexed { idx, sku ->
+              BuildoseSwatchDot(hex = sku.swatchColorHex, fallbackIndex = idx, size = 10.dp)
+            }
+          }
+        }
+      }
+    }
+  }
+}
+
+@Composable
+private fun QuickActionsSection(
+  isAuthenticated: Boolean,
+  topProject: ProjectSummary?,
+  productCount: Int,
+  categoryCount: Int,
+  orderCount: Int,
+  onContinueProject: () -> Unit,
+  onOpenRfqs: () -> Unit,
+  onOpenOrders: () -> Unit,
+  onOpenCatalog: () -> Unit,
+  modifier: Modifier = Modifier,
+) {
+  Column(
+    modifier = modifier.fillMaxWidth(),
+    verticalArrangement = Arrangement.spacedBy(12.dp),
+  ) {
+    Text(
+      text = "Quick Actions",
+      style = MaterialTheme.typography.titleMedium,
+      fontWeight = FontWeight.Bold,
+      color = MaterialTheme.colorScheme.onSurface,
+    )
+    Row(
+      modifier = Modifier.fillMaxWidth(),
+      horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+      BuildoseSpecCard(
+        onClick = onContinueProject,
+        modifier = Modifier.weight(1f),
+      ) {
+        Column(
+          modifier = Modifier.padding(12.dp),
+          verticalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+          Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+          ) {
+            Icon(
+              imageVector = Icons.Rounded.Architecture,
+              contentDescription = null,
+              tint = BuildoseTerracotta,
+              modifier = Modifier.size(20.dp),
+            )
+            Text(
+              text = if (topProject != null) "${topProject.skuCount} SKUs" else "$productCount SKUs",
+              style = MaterialTheme.typography.bodySmall,
+              color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+          }
+          Text(
+            text = "Continue Project",
+            style = MaterialTheme.typography.titleSmall,
+            color = MaterialTheme.colorScheme.onSurface,
+            modifier = Modifier.padding(top = 4.dp),
+          )
+          Text(
+            text = topProject?.name ?: if (isAuthenticated) "Open workspace" else "Sign in to manage",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+          )
+        }
+      }
+
+      BuildoseSpecCard(
+        onClick = onOpenRfqs,
+        modifier = Modifier.weight(1f),
+      ) {
+        Column(
+          modifier = Modifier.padding(12.dp),
+          verticalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+          Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+          ) {
+            Icon(
+              imageVector = Icons.Rounded.RequestQuote,
+              contentDescription = null,
+              tint = BuildoseTerracotta,
+              modifier = Modifier.size(20.dp),
+            )
+            Text(
+              text = if (topProject != null && topProject.activeRfqCount > 0) {
+                "${topProject.activeRfqCount} Open"
+              } else {
+                "Quotes"
+              },
+              style = MaterialTheme.typography.labelSmall,
+              color = MaterialTheme.colorScheme.primary,
+            )
+          }
+          Text(
+            text = "Active RFQs",
+            style = MaterialTheme.typography.titleSmall,
+            color = MaterialTheme.colorScheme.onSurface,
+            modifier = Modifier.padding(top = 4.dp),
+          )
+          Text(
+            text = "Compare dealer quotes",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+          )
+        }
+      }
+    }
+
+    Row(
+      modifier = Modifier.fillMaxWidth(),
+      horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+      Surface(
+        onClick = onOpenOrders,
+        shape = RoundedCornerShape(16.dp),
+        color = MaterialTheme.colorScheme.surfaceContainer,
+        modifier = Modifier.weight(1f),
+      ) {
+        Row(
+          modifier = Modifier.padding(12.dp),
+          verticalAlignment = Alignment.CenterVertically,
+          horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+          Icon(
+            imageVector = Icons.Rounded.LocalShipping,
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.onSurface,
+            modifier = Modifier.size(20.dp),
+          )
+          Column {
+            Text(
+              text = "Site Dispatch",
+              style = MaterialTheme.typography.titleSmall,
+              color = MaterialTheme.colorScheme.onSurface,
+              maxLines = 1,
+            )
+            Text(
+              text = if (isAuthenticated) "$orderCount active orders" else "Track POD",
+              style = MaterialTheme.typography.bodySmall,
+              color = MaterialTheme.colorScheme.onSurfaceVariant,
+              maxLines = 1,
+              overflow = TextOverflow.Ellipsis,
+            )
+          }
+        }
+      }
+
+      Surface(
+        onClick = onOpenCatalog,
+        shape = RoundedCornerShape(16.dp),
+        color = MaterialTheme.colorScheme.surfaceContainer,
+        modifier = Modifier.weight(1f),
+      ) {
+        Row(
+          modifier = Modifier.padding(12.dp),
+          verticalAlignment = Alignment.CenterVertically,
+          horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+          Icon(
+            imageVector = Icons.Rounded.GridView,
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.onSurface,
+            modifier = Modifier.size(20.dp),
+          )
+          Column {
+            Text(
+              text = "Categories",
+              style = MaterialTheme.typography.titleSmall,
+              color = MaterialTheme.colorScheme.onSurface,
+              maxLines = 1,
+            )
+            Text(
+              text = "All $categoryCount lines",
+              style = MaterialTheme.typography.bodySmall,
+              color = MaterialTheme.colorScheme.onSurfaceVariant,
+              maxLines = 1,
+              overflow = TextOverflow.Ellipsis,
+            )
+          }
+        }
+      }
+    }
+  }
+}
+
+@OptIn(ExperimentalLayoutApi::class, ExperimentalSharedTransitionApi::class)
+@Composable
+private fun SpecificationFeedCard(
+  product: ProductItem,
+  isSaved: Boolean,
+  onToggleSave: () -> Unit,
+  onClick: () -> Unit,
+  modifier: Modifier = Modifier,
+) {
+  val sharedScope = LocalSharedTransitionScope.current
+  val animScope = LocalAnimatedVisibilityScope.current
+  val thumbMod = if (sharedScope != null && animScope != null) {
+    with(sharedScope) {
+      Modifier.sharedElement(
+        sharedContentState = rememberSharedContentState(key = "product_hero_${product.id}"),
+        animatedVisibilityScope = animScope,
+      )
+    }
+  } else {
+    Modifier
+  }
+
+  BuildoseSpecCard(onClick = onClick, modifier = modifier) {
+    Row(
+      modifier = Modifier
+        .fillMaxWidth()
+        .padding(14.dp),
+      horizontalArrangement = Arrangement.spacedBy(12.dp),
+      verticalAlignment = Alignment.Top,
+    ) {
+      BuildoseMaterialThumbnail(
+        imageUrl = product.imageUrls.firstOrNull(),
+        contentDescription = product.name,
+        fallbackIcon = Icons.Rounded.Layers,
+        shape = RoundedCornerShape(12.dp),
+        modifier = Modifier
+          .size(76.dp)
+          .then(thumbMod),
+      )
+      Column(
+        modifier = Modifier.weight(1f),
+        verticalArrangement = Arrangement.spacedBy(4.dp),
+      ) {
+        Row(
+          modifier = Modifier.fillMaxWidth(),
+          horizontalArrangement = Arrangement.SpaceBetween,
+          verticalAlignment = Alignment.CenterVertically,
+        ) {
+          Text(
+            text = "${product.brandName} · ${product.categoryName}",
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.primary,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f),
+          )
+          IconButton(
+            onClick = onToggleSave,
+            modifier = Modifier.size(26.dp),
+          ) {
+            Icon(
+              imageVector = if (isSaved) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
+              contentDescription = "Save material",
+              tint = if (isSaved) BuildoseTerracotta else MaterialTheme.colorScheme.onSurfaceVariant,
+              modifier = Modifier.size(16.dp),
+            )
+          }
+        }
+        Text(
+          text = product.name,
+          style = MaterialTheme.typography.titleSmall,
+          fontWeight = FontWeight.Bold,
+          maxLines = 2,
+          overflow = TextOverflow.Ellipsis,
+        )
+        if (product.specifications.isNotEmpty()) {
+          FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+          ) {
+            product.specifications.take(2).forEach { spec ->
+              BuildoseTechSpecChip(
+                label = "${spec.name}: ${listOfNotNull(spec.value, spec.unit).joinToString(" ")}",
+              )
+            }
+          }
+        }
+        Row(
+          modifier = Modifier
+            .fillMaxWidth()
+            .padding(top = 2.dp),
+          horizontalArrangement = Arrangement.SpaceBetween,
+          verticalAlignment = Alignment.CenterVertically,
+        ) {
+          val priceLabel = if (product.startingPrice == "Quote on request") {
+            "Quote on request"
+          } else {
+            "${product.startingPrice} / ${product.unit}"
+          }
+          Text(
+            text = priceLabel,
+            style = MaterialTheme.typography.labelLarge,
+            color = MaterialTheme.colorScheme.onSurface,
+          )
+          Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+          ) {
+            if (product.skus.isNotEmpty()) {
+              Text(
+                text = "${product.skus.size} SKU${if (product.skus.size == 1) "" else "s"}",
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+              )
+            }
+            product.skus.take(2).forEachIndexed { idx, sku ->
+              BuildoseSwatchDot(hex = sku.swatchColorHex, fallbackIndex = idx, size = 10.dp)
+            }
+          }
+        }
+      }
+    }
+  }
+}
+
+@Composable
+private fun HomeBrandCard(
+  brand: BrandSummary,
+  selected: Boolean,
+  onClick: () -> Unit,
+) {
+  Surface(
+    onClick = onClick,
+    modifier = Modifier.width(184.dp),
+    shape = RoundedCornerShape(16.dp),
+    color = if (selected) {
+      MaterialTheme.colorScheme.primaryContainer
+    } else {
+      MaterialTheme.colorScheme.surfaceContainerLowest
+    },
+    border = BorderStroke(
+      width = if (selected) 1.5.dp else 1.dp,
+      color = if (selected) BuildoseTerracotta else MaterialTheme.colorScheme.outlineVariant,
+    ),
+  ) {
+    Column(
+      modifier = Modifier.padding(14.dp),
+      verticalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+      Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically,
+      ) {
+        Text(
+          text = brand.name,
+          style = MaterialTheme.typography.titleSmall,
+          fontWeight = FontWeight.Bold,
+          maxLines = 1,
+          overflow = TextOverflow.Ellipsis,
+          modifier = Modifier.weight(1f),
+        )
+        if (brand.isVerified) {
+          Icon(
+            imageVector = Icons.Rounded.Verified,
+            contentDescription = "Verified",
+            tint = BuildoseTerracotta,
+            modifier = Modifier.size(16.dp),
+          )
+        }
+      }
+      Text(
+        text = brand.tagline,
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        maxLines = 2,
+        overflow = TextOverflow.Ellipsis,
+      )
+    }
+  }
+}
+
+@Composable
+private fun HomeDealerCard(dealer: ProductDealerItem) {
+  BuildoseSpecCard(modifier = Modifier.width(210.dp)) {
+    Column(
+      modifier = Modifier.padding(14.dp),
+      verticalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+      BuildoseStatusBadge(label = "Authorized", tone = StatusTone.SUCCESS)
+      Text(
+        text = dealer.name,
+        style = MaterialTheme.typography.titleSmall,
+        fontWeight = FontWeight.Bold,
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis,
+      )
+      Text(
+        text = "${dealer.city}, ${dealer.state}",
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis,
+      )
+      if (dealer.brandNames.isNotEmpty()) {
+        Text(
+          text = dealer.brandNames.take(2).joinToString(" · "),
+          style = MaterialTheme.typography.labelSmall,
+          color = MaterialTheme.colorScheme.primary,
+          maxLines = 1,
+          overflow = TextOverflow.Ellipsis,
+        )
+      }
+    }
+  }
+}
+
+@Preview(name = "Home Light", showBackground = true, showSystemUi = true)
+@Preview(
+  name = "Home Dark",
+  showBackground = true,
+  showSystemUi = true,
+  uiMode = Configuration.UI_MODE_NIGHT_YES,
+)
+@Composable
+fun HomeScreenAuthenticatedPreview() {
+  val sampleProduct = ProductItem(
+    id = "p1",
+    name = "Statuario Marmo 600×1200",
+    brandName = "Kajaria Eternity",
+    categoryId = "c1",
+    categoryName = "Vitrified Tiles",
+    shortDescription = "Full-body matte vitrified architectural slab.",
+    startingPrice = "₹168",
+    unit = "Sq.Ft",
+    moq = 16,
+    isAvailable = true,
+    isFeatured = true,
+    skus = emptyList(),
+    specifications = listOf(
+      ProductSpecItem("Slip Rating", "R10 Matte"),
+      ProductSpecItem("Thickness", "9", "mm"),
+    ),
+  )
+
+  BuildoseTheme {
+    HomeScreenContent(
+      uiState = HomeUiState.Success(
+        profile = AccountProfile(
+          id = "u1",
+          displayName = "Arjun Menon",
+          email = "arjun@buildose.com",
+          phone = null,
+          roles = listOf("builder"),
+          companyName = "Atelier Calicut",
+          designation = "Principal Architect",
+          location = "Kozhikode",
+          verificationStatus = "VERIFIED",
+        ),
+        categories = listOf(
+          CatalogCategory("c1", "Vitrified Tiles", "tiles", true),
+          CatalogCategory("c2", "Natural Stone", "stone", true),
+          CatalogCategory("c3", "Sanitaryware", "sanitary", true),
+        ),
+        brands = listOf(
+          BrandSummary("b1", "Kajaria Eternity", "kajaria", "Large-Format Porcelain", true),
+          BrandSummary("b2", "Jaquar Artize", "artize", "Architectural Sanitaryware", true),
+        ),
+        dealers = listOf(
+          ProductDealerItem("d1", "Malabar Ceramics Pvt Ltd", "Kozhikode", "Kerala", listOf("Kajaria Eternity")),
+        ),
+        featuredProducts = listOf(sampleProduct),
+        products = listOf(sampleProduct),
+        projects = listOf(
+          ProjectSummary(
+            id = "proj1",
+            name = "Villa 14 – Calicut",
+            slug = "villa-14-calicut",
+            description = null,
+            status = "ACTIVE",
+            organizationName = "Atelier Calicut",
+            organizationSlug = "atelier-calicut",
+            addressLine1 = "Chevayur",
+            city = "Kozhikode",
+            state = "Kerala",
+            pincode = "673014",
+            spaceCount = 6,
+            skuCount = 24,
+            activeRfqCount = 2,
+          ),
+        ),
+      ),
+      isAuthenticated = true,
+      onRefresh = {},
+      onRetry = {},
+      onSearchQueryChange = {},
+      onSubmitSearch = {},
+      onClearRecentSearches = {},
+      onToggleSaved = {},
+      onSelectCategory = {},
+      onSelectSubcategory = {},
+      onSelectBrand = {},
+      onApplyFilters = { _, _, _ -> },
+      onResetFilters = {},
+      onBrowseCatalog = { _, _ -> },
+      onOpenSaved = {},
+      onOpenProjects = {},
+      onOpenRfqs = {},
+      onOpenOrders = {},
+      onOpenProduct = {},
+      onOpenProject = {},
+      onOpenAccount = {},
+      onSignInClick = {},
+    )
+  }
+}
