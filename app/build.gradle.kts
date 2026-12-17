@@ -19,6 +19,7 @@ android {
     buildConfigField("String", "OAUTH_TOKEN_URL", "\"https://buildose.com/oauth/token\"")
     buildConfigField("String", "OAUTH_REDIRECT_URI", "\"com.buildose.android://oauth2redirect\"")
     buildConfigField("String", "OAUTH_CLIENT_ID", "\"FFdg1uFgio0sWKy4t7YRriWawr0_-FLjUjY9To341fM\"")
+    manifestPlaceholders["appAuthRedirectScheme"] = "com.buildose.android"
   }
 
   buildTypes {
@@ -114,8 +115,10 @@ dependencies {
   implementation(libs.kotlinx.serialization.json)
   implementation(libs.kotlinx.serialization.core)
 
-  // Security - DataStore + Tink AEAD, Biometric, Credential Manager
+  // Security & Auth - DataStore + Tink AEAD, AppAuth + Custom Tabs, Biometric, Credential Manager
   implementation(libs.tink.android)
+  implementation(libs.appauth)
+  implementation(libs.androidx.browser)
   implementation(libs.androidx.biometric)
   implementation(libs.androidx.credential.manager)
 

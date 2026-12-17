@@ -1,7 +1,5 @@
 package com.buildose.android.ui.auth
 
-import android.app.Activity
-import android.content.Intent
 import android.content.res.Configuration
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -88,11 +86,7 @@ fun LoginScreen(
   var errorMessage by remember { mutableStateOf("") }
 
   val launcher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
-    if (result.resultCode == Activity.RESULT_OK) {
-      result.data?.data?.let { uri ->
-        viewModel.handleAuthCallback(uri)
-      }
-    }
+    viewModel.handleAuthorizationResult(result.data)
   }
 
   LaunchedEffect(authState) {
@@ -117,11 +111,7 @@ fun LoginScreen(
     contentBottomPadding = contentBottomPadding,
     onBack = onBack,
     onLoginClick = {
-      val authUrl = viewModel.getAuthUrl()
-      val intent = Intent(Intent.ACTION_VIEW, authUrl).apply {
-        addFlags(Intent.FLAG_ACTIVITY_NO_HISTORY)
-      }
-      launcher.launch(intent)
+      launcher.launch(viewModel.createAuthorizationIntent())
     },
   )
 }

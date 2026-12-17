@@ -25,9 +25,13 @@ class AppContainer(context: Context) {
 
   private val okHttpClient: OkHttpClient = ApolloClientProvider.provideOkHttpClient(context)
   private val tokenRepository: TokenRepository = TokenRepositoryImpl(context)
-  private val apolloClient: ApolloClient = ApolloClientProvider.provideApolloClient(context, tokenRepository, okHttpClient)
-
   val authRepository: AuthRepository = AuthRepository(context, tokenRepository, okHttpClient)
+  private val apolloClient: ApolloClient = ApolloClientProvider.provideApolloClient(
+    context = context,
+    tokenRepository = tokenRepository,
+    okHttpClient = okHttpClient,
+    tokenRefresher = { authRepository.refreshAccessToken() },
+  )
   val projectsRepository: ProjectsRepository = ProjectsRepository(apolloClient)
   val catalogRepository: CatalogRepository = CatalogRepository(apolloClient)
   val savedProductsRepository: SavedProductsRepository = SavedProductsRepository(context, catalogRepository)

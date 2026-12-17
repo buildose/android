@@ -1,57 +1,60 @@
 package com.buildose.android.auth
 
 import android.content.Context
+import android.content.Intent
 import android.net.Uri
-import android.util.Base64
+import androidx.browser.customtabs.CustomTabsIntent
 import com.buildose.android.BuildConfig
 import com.buildose.android.data.TokenRepository
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
-import okhttp3.FormBody
+import net.openid.appauth.AuthorizationException
+import net.openid.appauth.AuthorizationRequest
+import net.openid.appauth.AuthorizationResponse
+import net.openid.appauth.AuthorizationService
+import net.openid.appauth.AuthorizationServiceConfiguration
+import net.openid.appauth.GrantTypeValues
+import net.openid.appauth.ResponseTypeValues
+import net.openid.appauth.TokenRequest
+import net.openid.appauth.TokenResponse as AppAuthTokenResponse
 import okhttp3.OkHttpClient
 import okhttp3.Request
-import java.nio.charset.StandardCharsets
-import java.security.MessageDigest
-import java.security.SecureRandom
-
-data class PkcePair(
-  val codeVerifier: String,
-  val codeChallenge: String,
-  val codeChallengeMethod: String = "S256"
-)
-
-data class TokenResponse(
-  val accessToken: String,
-  val refreshToken: String,
-  val expiresIn: Long,
-  val tokenType: String = "Bearer",
-  val scope: String? = null,
-  val idToken: String? = null
-)
+import kotlin.coroutines.resume
+import kotlin.coroutines.resumeWithException
 
 data class UserInfo(
   val sub: String,
   val email: String,
   val name: String? = null,
-  val preferredUsername: String? = null
+  val preferredUsername: String? = null,
 )
 
 class AuthRepository(
   private val context: Context,
   private val tokenRepository: TokenRepository,
-  private val okHttpClient: OkHttpClient
+  private val okHttpClient: OkHttpClient,
 ) {
 
   private val _authState = MutableStateFlow<AuthState>(AuthState.Unknown)
   val authState: StateFlow<AuthState> = _authState.asStateFlow()
 
-  private var currentPkce: PkcePair? = null
+  private val jsonCodec = Json { ignoreUnknownKeys = true }
+
+  private val serviceConfig = AuthorizationServiceConfiguration(
+    Uri.parse(BuildConfig.OAUTH_AUTHORIZE_URL),
+    Uri.parse(BuildConfig.OAUTH_TOKEN_URL),
+  )
+
+  private val authorizationService: AuthorizationService by lazy {
+    AuthorizationService(context)
+  }
 
   init {
     checkAuthState()
@@ -62,12 +65,7 @@ class AuthRepository(
     _authState.value = if (hasTokens) AuthState.Authenticated else AuthState.Unauthenticated
   }
 
-  fun generateAuthUrl(): Uri {
-    val pkce = generatePkce()
-    val state = generateState()
-    currentPkce = pkce
-    tokenRepository.savePkceSession(pkce.codeVerifier, state)
-
+  fun createAuthorizationIntent(): Intent {
     val scopes = listOf(
       "openid",
       "profile",
@@ -81,149 +79,90 @@ class AuthRepository(
       "dealers:read",
       "wishlists:read",
       "wishlists:write",
-    ).joinToString(" ")
-    val authorizeUrl = BuildConfig.OAUTH_AUTHORIZE_URL
-    val clientId = BuildConfig.OAUTH_CLIENT_ID
-    val redirectUri = BuildConfig.OAUTH_REDIRECT_URI
-
-    return Uri.parse(authorizeUrl).buildUpon()
-      .appendQueryParameter("response_type", "code")
-      .appendQueryParameter("client_id", clientId)
-      .appendQueryParameter("redirect_uri", redirectUri)
-      .appendQueryParameter("scope", scopes)
-      .appendQueryParameter("code_challenge", pkce.codeChallenge)
-      .appendQueryParameter("code_challenge_method", pkce.codeChallengeMethod)
-      .appendQueryParameter("state", state)
+    )
+    val authRequest = AuthorizationRequest.Builder(
+      serviceConfig,
+      BuildConfig.OAUTH_CLIENT_ID,
+      ResponseTypeValues.CODE,
+      Uri.parse(BuildConfig.OAUTH_REDIRECT_URI),
+    )
+      .setScopes(scopes)
       .build()
+
+    val customTabsIntent = CustomTabsIntent.Builder()
+      .setShowTitle(true)
+      .build()
+
+    return authorizationService.getAuthorizationRequestIntent(authRequest, customTabsIntent)
   }
 
-  private fun generatePkce(): PkcePair {
-    val random = SecureRandom()
-    val bytes = ByteArray(32)
-    random.nextBytes(bytes)
-    val base64Flags = Base64.URL_SAFE or Base64.NO_WRAP or Base64.NO_PADDING
-    val codeVerifier = Base64.encodeToString(bytes, base64Flags)
+  suspend fun handleAuthorizationResult(data: Intent?): Boolean {
+    if (data == null) return false
 
-    val digest = MessageDigest.getInstance("SHA-256")
-    val challengeBytes = digest.digest(codeVerifier.toByteArray(StandardCharsets.US_ASCII))
-    val codeChallenge = Base64.encodeToString(challengeBytes, base64Flags)
-
-    return PkcePair(codeVerifier, codeChallenge)
-  }
-
-  private fun generateState(): String {
-    val random = SecureRandom()
-    val bytes = ByteArray(16)
-    random.nextBytes(bytes)
-    return Base64.encodeToString(bytes, Base64.URL_SAFE or Base64.NO_WRAP or Base64.NO_PADDING)
-  }
-
-  suspend fun handleAuthorizationResponse(uri: Uri): Boolean {
-    val error = uri.getQueryParameter("error")
-    if (error != null) {
-      val description = uri.getQueryParameter("error_description")
-      val msg = listOfNotNull("OAuth error: $error", description).joinToString(" — ")
-      currentPkce = null
-      tokenRepository.clearPkceSession()
+    val exception = AuthorizationException.fromIntent(data)
+    if (exception != null) {
+      val msg = exception.errorDescription
+        ?: exception.localizedMessage
+        ?: "OAuth sign-in failed"
       _authState.value = AuthState.Error(msg)
       return false
     }
 
-    val expectedState = tokenRepository.getPkceState()
-    val returnedState = uri.getQueryParameter("state")
-    if (!expectedState.isNullOrBlank() && returnedState != expectedState) {
-      currentPkce = null
-      tokenRepository.clearPkceSession()
-      _authState.value = AuthState.Error("OAuth state mismatch. Please try signing in again.")
-      return false
-    }
-
-    val code = uri.getQueryParameter("code") ?: return false
+    val response = AuthorizationResponse.fromIntent(data) ?: return false
     return try {
-      exchangeCodeForTokens(code)
+      val tokenResponse = performTokenRequest(response.createTokenExchangeRequest())
+      persistAppAuthTokens(tokenResponse)
+      _authState.value = AuthState.Authenticated
       true
     } catch (e: Exception) {
-      _authState.value = AuthState.Error(e.message ?: "Authentication failed")
+      _authState.value = AuthState.Error(e.message ?: "Token exchange failed")
       false
     }
   }
 
-  private suspend fun exchangeCodeForTokens(code: String) {
-    val codeVerifier = currentPkce?.codeVerifier
-      ?: tokenRepository.getPkceVerifier()
-      ?: throw AuthException("No PKCE verifier available")
-
-    val formBody = FormBody.Builder()
-      .add("grant_type", "authorization_code")
-      .add("code", code)
-      .add("redirect_uri", BuildConfig.OAUTH_REDIRECT_URI)
-      .add("client_id", BuildConfig.OAUTH_CLIENT_ID)
-      .add("code_verifier", codeVerifier)
-      .build()
-
-    val request = Request.Builder()
-      .url(BuildConfig.OAUTH_TOKEN_URL)
-      .post(formBody)
-      .addHeader("Accept", "application/json")
-      .build()
-
-    val (isSuccessful, responseBody) = withContext(Dispatchers.IO) {
-      okHttpClient.newCall(request).execute().use { response ->
-        response.isSuccessful to (response.body?.string() ?: throw AuthException("Empty token response"))
-      }
-    }
-
-    if (!isSuccessful) {
-      throw AuthException("Token exchange failed: $responseBody")
-    }
-
-    val tokenResponse = parseTokenResponse(responseBody)
-    tokenRepository.saveTokens(
-      tokenResponse.accessToken,
-      tokenResponse.refreshToken,
-      tokenResponse.expiresIn
-    )
-
-    _authState.value = AuthState.Authenticated
-    currentPkce = null
-    tokenRepository.clearPkceSession()
-  }
-
   suspend fun refreshAccessToken(): Boolean {
     val refreshToken = tokenRepository.getRefreshToken() ?: return false
-
-    val formBody = FormBody.Builder()
-      .add("grant_type", "refresh_token")
-      .add("refresh_token", refreshToken)
-      .add("client_id", BuildConfig.OAUTH_CLIENT_ID)
+    val request = TokenRequest.Builder(serviceConfig, BuildConfig.OAUTH_CLIENT_ID)
+      .setGrantType(GrantTypeValues.REFRESH_TOKEN)
+      .setRefreshToken(refreshToken)
       .build()
 
-    val request = Request.Builder()
-      .url(BuildConfig.OAUTH_TOKEN_URL)
-      .post(formBody)
-      .addHeader("Accept", "application/json")
-      .build()
-
-    val (isSuccessful, responseBody) = withContext(Dispatchers.IO) {
-      okHttpClient.newCall(request).execute().use { response ->
-        response.isSuccessful to response.body?.string()
-      }
-    }
-    if (responseBody == null) return false
-
-    if (!isSuccessful) {
+    return try {
+      val tokenResponse = performTokenRequest(request)
+      persistAppAuthTokens(tokenResponse)
+      true
+    } catch (_: Exception) {
       tokenRepository.clearTokens()
       _authState.value = AuthState.Unauthenticated
-      return false
+      false
+    }
+  }
+
+  private suspend fun performTokenRequest(request: TokenRequest): AppAuthTokenResponse =
+    suspendCancellableCoroutine { continuation ->
+      authorizationService.performTokenRequest(request) { response, ex ->
+        when {
+          ex != null -> continuation.resumeWithException(
+            AuthException(ex.errorDescription ?: ex.localizedMessage ?: "OAuth token error"),
+          )
+          response != null -> continuation.resume(response)
+          else -> continuation.resumeWithException(AuthException("Empty token response"))
+        }
+      }
     }
 
-    val tokenResponse = parseTokenResponse(responseBody)
+  private fun persistAppAuthTokens(response: AppAuthTokenResponse) {
+    val accessToken = response.accessToken ?: throw AuthException("Missing access token")
+    val refreshToken = response.refreshToken ?: tokenRepository.getRefreshToken().orEmpty()
+    val expiresInSeconds = response.accessTokenExpirationTime?.let { expMillis ->
+      ((expMillis - System.currentTimeMillis()) / 1000L).coerceAtLeast(60L)
+    } ?: 7200L
+
     tokenRepository.saveTokens(
-      tokenResponse.accessToken,
-      tokenResponse.refreshToken,
-      tokenResponse.expiresIn
+      accessToken = accessToken,
+      refreshToken = refreshToken,
+      expiresIn = expiresInSeconds,
     )
-    return true
   }
 
   suspend fun getUserInfo(): UserInfo? {
@@ -254,28 +193,9 @@ class AuthRepository(
   }
 
   fun logout() {
-    currentPkce = null
     tokenRepository.clearPkceSession()
     tokenRepository.clearTokens()
     _authState.value = AuthState.Unauthenticated
-  }
-
-  private val jsonCodec = Json { ignoreUnknownKeys = true }
-
-  private fun parseTokenResponse(json: String): TokenResponse {
-    return try {
-      val payload = jsonCodec.decodeFromString<OAuthTokenPayload>(json)
-      TokenResponse(
-        accessToken = payload.accessToken,
-        refreshToken = payload.refreshToken ?: tokenRepository.getRefreshToken().orEmpty(),
-        expiresIn = payload.expiresIn ?: 7200L,
-        tokenType = payload.tokenType ?: "Bearer",
-        scope = payload.scope,
-        idToken = payload.idToken
-      )
-    } catch (e: Exception) {
-      throw AuthException("Failed to parse token response: ${e.message}")
-    }
   }
 
   private fun parseUserInfo(json: String): UserInfo {
@@ -284,19 +204,9 @@ class AuthRepository(
       sub = payload.sub,
       email = payload.email,
       name = payload.name,
-      preferredUsername = payload.preferredUsername
+      preferredUsername = payload.preferredUsername,
     )
   }
-
-  @Serializable
-  private data class OAuthTokenPayload(
-    @SerialName("access_token") val accessToken: String,
-    @SerialName("refresh_token") val refreshToken: String? = null,
-    @SerialName("expires_in") val expiresIn: Long? = null,
-    @SerialName("token_type") val tokenType: String? = null,
-    val scope: String? = null,
-    @SerialName("id_token") val idToken: String? = null,
-  )
 
   @Serializable
   private data class UserInfoPayload(

@@ -1,24 +1,23 @@
 package com.buildose.android.ui.auth
 
-import android.net.Uri
+import android.content.Intent
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.buildose.android.auth.AuthRepository
-import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
 
 class LoginViewModel(
-  private val authRepository: AuthRepository
+  private val authRepository: AuthRepository,
 ) : ViewModel() {
 
   val authState: StateFlow<AuthRepository.AuthState> = authRepository.authState
 
-  fun getAuthUrl(): Uri = authRepository.generateAuthUrl()
+  fun createAuthorizationIntent(): Intent = authRepository.createAuthorizationIntent()
 
-  fun handleAuthCallback(uri: Uri) {
+  fun handleAuthorizationResult(data: Intent?) {
     viewModelScope.launch {
-      authRepository.handleAuthorizationResponse(uri)
+      authRepository.handleAuthorizationResult(data)
     }
   }
 }

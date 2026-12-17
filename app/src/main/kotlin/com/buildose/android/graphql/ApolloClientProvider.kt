@@ -12,6 +12,7 @@ import com.apollographql.apollo.network.okHttpClient
 import com.buildose.android.BuildConfig
 import com.buildose.android.data.TokenRepository
 import com.buildose.android.graphql.type.JSON
+import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
@@ -30,10 +31,14 @@ object ApolloClientProvider {
   fun provideApolloClient(
     context: Context,
     tokenRepository: TokenRepository,
-    okHttpClient: OkHttpClient
+    okHttpClient: OkHttpClient,
+    tokenRefresher: (suspend () -> Boolean)? = null,
   ): ApolloClient {
     val clientBuilder = okHttpClient.newBuilder()
       .addInterceptor(AuthInterceptor(tokenRepository))
+    if (tokenRefresher != null) {
+      clientBuilder.authenticator(TokenAuthenticator(tokenRepository, tokenRefresher))
+    }
     if (BuildConfig.DEBUG) {
       val loggingInterceptor = HttpLoggingInterceptor { message ->
         Timber.tag("OkHttp").d(message)
@@ -92,6 +97,40 @@ object ApolloClientProvider {
         chain.request()
       }
       return chain.proceed(request)
+    }
+  }
+
+  private class TokenAuthenticator(
+    private val tokenRepository: TokenRepository,
+    private val refreshToken: suspend () -> Boolean,
+  ) : okhttp3.Authenticator {
+    override fun authenticate(route: okhttp3.Route?, response: okhttp3.Response): okhttp3.Request? {
+      if (responseCount(response) >= 2) return null
+      val failedToken = response.request.header("Authorization")?.removePrefix("Bearer ")
+      synchronized(this) {
+        val currentToken = tokenRepository.getAccessToken()
+        val freshToken = if (currentToken != null && currentToken != failedToken) {
+          currentToken
+        } else {
+          val refreshed = runBlocking { refreshToken() }
+          if (refreshed) tokenRepository.getAccessToken() else null
+        }
+        return freshToken?.let { token ->
+          response.request.newBuilder()
+            .header("Authorization", "Bearer $token")
+            .build()
+        }
+      }
+    }
+
+    private fun responseCount(response: okhttp3.Response): Int {
+      var count = 1
+      var prior = response.priorResponse
+      while (prior != null) {
+        count++
+        prior = prior.priorResponse
+      }
+      return count
     }
   }
 

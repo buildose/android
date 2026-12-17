@@ -1,6 +1,5 @@
 package com.buildose.android
 
-import android.content.Intent
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -12,11 +11,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import androidx.lifecycle.lifecycleScope
 import com.buildose.android.auth.AuthRepository
 import com.buildose.android.di.BuildoseApplication
 import com.buildose.android.ui.theme.BuildoseTheme
-import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
 
@@ -27,29 +24,12 @@ class MainActivity : ComponentActivity() {
   override fun onCreate(savedInstanceState: Bundle?) {
     super.onCreate(savedInstanceState)
 
-    handleOAuthRedirect(intent)
     enableEdgeToEdge()
     setContent {
       BuildoseTheme {
         Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
           MainScreenWrapper()
         }
-      }
-    }
-  }
-
-  override fun onNewIntent(intent: Intent) {
-    super.onNewIntent(intent)
-    setIntent(intent)
-    handleOAuthRedirect(intent)
-  }
-
-  private fun handleOAuthRedirect(intent: Intent?) {
-    val uri = intent?.data ?: return
-    if (uri.toString().startsWith(BuildConfig.OAUTH_REDIRECT_URI)) {
-      intent.data = null
-      lifecycleScope.launch {
-        authRepository.handleAuthorizationResponse(uri)
       }
     }
   }
