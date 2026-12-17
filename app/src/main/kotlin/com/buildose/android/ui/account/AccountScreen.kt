@@ -315,7 +315,7 @@ internal fun AccountScreenContent(
                 AccountDetailRow(
                   icon = Icons.Rounded.Lock,
                   label = "Token Storage",
-                  value = "EncryptedSharedPreferences (AES-256)",
+                  value = "DataStore + Tink AEAD (AES-256-GCM)",
                 )
               }
             }

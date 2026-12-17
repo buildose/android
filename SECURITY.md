@@ -21,5 +21,5 @@ Please include:
 ## Security Architecture Notes
 
 - Authentication uses OAuth 2.1 Authorization Code flow with mandatory PKCE (`com.buildose.android://oauth2redirect`).
-- Access and refresh tokens are encrypted locally via AndroidX Security (`EncryptedSharedPreferences` backed by Android Keystore).
+- Access and refresh tokens are encrypted locally via DataStore + Google Tink AEAD (`AES256_GCM` master key backed by Android Keystore).
 - Production release builds enable R8 code shrinking and resource shrinking (`isMinifyEnabled = true`, `isShrinkResources = true`). Release keystores (`*.jks`, `*.keystore`) and `local.properties` must never be committed.

@@ -19,9 +19,9 @@ apolloGradlePlugin = "4.4.4"
 datastore = "1.1.1"
 coil = "2.6.0"
 timber = "5.0.1"
+tink = "1.16.0"
 kotlinxSerialization = "1.7.3"
 material3Expressive = "1.3.1"
-androidxSecurity = "1.1.0"
 androidxBiometric = "1.2.0-alpha03"
 androidxCredentialManager = "1.6.0"
 androidxMaterial3 = "1.3.1"
@@ -84,7 +84,7 @@ kotlinx-serialization-json = { module = "org.jetbrains.kotlinx:kotlinx-serializa
 kotlinx-serialization-core = { module = "org.jetbrains.kotlinx:kotlinx-serialization-core", version.ref = "kotlinxSerialization" }
 
 # Security
-androidx-security-crypto = { module = "androidx.security:security-crypto", version.ref = "androidxSecurity" }
+tink-android = { module = "com.google.crypto.tink:tink-android", version.ref = "tink" }
 androidx-biometric = { module = "androidx.biometric:biometric", version.ref = "androidxBiometric" }
 androidx-credential-manager = { module = "androidx.credentials:credentials", version.ref = "androidxCredentialManager" }
 

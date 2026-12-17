@@ -114,8 +114,8 @@ dependencies {
   implementation(libs.kotlinx.serialization.json)
   implementation(libs.kotlinx.serialization.core)
 
-  // Security - EncryptedSharedPreferences, Biometric, Credential Manager
-  implementation(libs.androidx.security.crypto)
+  // Security - DataStore + Tink AEAD, Biometric, Credential Manager
+  implementation(libs.tink.android)
   implementation(libs.androidx.biometric)
   implementation(libs.androidx.credential.manager)
 
