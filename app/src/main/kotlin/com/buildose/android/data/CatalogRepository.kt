@@ -15,8 +15,12 @@ import com.buildose.android.graphql.type.BrandStatusEnum
 import com.buildose.android.graphql.type.DealerStatusEnum
 import com.buildose.android.graphql.type.ProductSortEnum
 import com.buildose.android.graphql.type.ToggleFavoriteProductInput
-import com.google.gson.JsonElement
-import com.google.gson.JsonParser
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonNull
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.doubleOrNull
 import java.util.concurrent.ConcurrentHashMap
 
 data class CatalogFiltersData(
@@ -466,24 +470,22 @@ private fun GetProductsByIdsQuery.ProductsById.toProductItem(): ProductItem {
 }
 
 private fun formatJsonScalarValue(element: JsonElement): String {
-  if (!element.isJsonPrimitive) return element.toString()
-  val primitive = element.asJsonPrimitive
-  if (primitive.isNumber) {
-    val d = primitive.asDouble
-    return if (d % 1.0 == 0.0) d.toLong().toString() else primitive.asString
+  val primitive = element as? JsonPrimitive ?: return element.toString()
+  if (!primitive.isString) {
+    primitive.doubleOrNull?.let { d ->
+      return if (d % 1.0 == 0.0) d.toLong().toString() else primitive.content
+    }
   }
-  return primitive.asString
+  return primitive.content
 }
 
 private fun parseSpecOverrides(rawJson: String?): Map<String, String> {
   if (rawJson.isNullOrBlank()) return emptyMap()
   return runCatching {
-    val parsed = JsonParser.parseString(rawJson)
-    if (!parsed.isJsonObject) return emptyMap()
-    val obj = parsed.asJsonObject
+    val obj = Json.parseToJsonElement(rawJson) as? JsonObject ?: return emptyMap()
     buildMap {
-      for ((key, value) in obj.entrySet()) {
-        if (!value.isJsonNull) {
+      for ((key, value) in obj) {
+        if (value !is JsonNull) {
           val text = formatJsonScalarValue(value).trim()
           if (text.isNotEmpty()) put(key, text)
         }

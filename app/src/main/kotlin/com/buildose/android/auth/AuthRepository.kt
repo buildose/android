@@ -10,6 +10,9 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.withContext
+import kotlinx.serialization.SerialName
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.Json
 import okhttp3.FormBody
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -257,16 +260,18 @@ class AuthRepository(
     _authState.value = AuthState.Unauthenticated
   }
 
+  private val jsonCodec = Json { ignoreUnknownKeys = true }
+
   private fun parseTokenResponse(json: String): TokenResponse {
     return try {
-      val obj = com.google.gson.JsonParser.parseString(json).asJsonObject
+      val payload = jsonCodec.decodeFromString<OAuthTokenPayload>(json)
       TokenResponse(
-        accessToken = obj.get("access_token").asString,
-        refreshToken = obj.get("refresh_token")?.asString ?: tokenRepository.getRefreshToken().orEmpty(),
-        expiresIn = obj.get("expires_in")?.asLong ?: 7200L,
-        tokenType = obj.get("token_type")?.asString ?: "Bearer",
-        scope = obj.get("scope")?.asString,
-        idToken = obj.get("id_token")?.asString
+        accessToken = payload.accessToken,
+        refreshToken = payload.refreshToken ?: tokenRepository.getRefreshToken().orEmpty(),
+        expiresIn = payload.expiresIn ?: 7200L,
+        tokenType = payload.tokenType ?: "Bearer",
+        scope = payload.scope,
+        idToken = payload.idToken
       )
     } catch (e: Exception) {
       throw AuthException("Failed to parse token response: ${e.message}")
@@ -274,14 +279,32 @@ class AuthRepository(
   }
 
   private fun parseUserInfo(json: String): UserInfo {
-    val obj = com.google.gson.JsonParser.parseString(json).asJsonObject
+    val payload = jsonCodec.decodeFromString<UserInfoPayload>(json)
     return UserInfo(
-      sub = obj.get("sub").asString,
-      email = obj.get("email").asString,
-      name = obj.get("name")?.asString,
-      preferredUsername = obj.get("preferred_username")?.asString
+      sub = payload.sub,
+      email = payload.email,
+      name = payload.name,
+      preferredUsername = payload.preferredUsername
     )
   }
+
+  @Serializable
+  private data class OAuthTokenPayload(
+    @SerialName("access_token") val accessToken: String,
+    @SerialName("refresh_token") val refreshToken: String? = null,
+    @SerialName("expires_in") val expiresIn: Long? = null,
+    @SerialName("token_type") val tokenType: String? = null,
+    val scope: String? = null,
+    @SerialName("id_token") val idToken: String? = null,
+  )
+
+  @Serializable
+  private data class UserInfoPayload(
+    val sub: String,
+    val email: String,
+    val name: String? = null,
+    @SerialName("preferred_username") val preferredUsername: String? = null,
+  )
 
   sealed interface AuthState {
     object Unknown : AuthState

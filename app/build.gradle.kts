@@ -114,9 +114,6 @@ dependencies {
   implementation(libs.kotlinx.serialization.json)
   implementation(libs.kotlinx.serialization.core)
 
-  // JSON parsing for auth
-  implementation("com.google.code.gson:gson:2.11.0")
-
   // Security - EncryptedSharedPreferences, Biometric, Credential Manager
   implementation(libs.androidx.security.crypto)
   implementation(libs.androidx.biometric)

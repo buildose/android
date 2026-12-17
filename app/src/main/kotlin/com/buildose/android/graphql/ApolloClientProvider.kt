@@ -12,7 +12,11 @@ import com.apollographql.apollo.network.okHttpClient
 import com.buildose.android.BuildConfig
 import com.buildose.android.data.TokenRepository
 import com.buildose.android.graphql.type.JSON
-import com.google.gson.Gson
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonNull
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 import okhttp3.Cache
 import okhttp3.Interceptor
 import okhttp3.OkHttpClient
@@ -50,20 +54,30 @@ object ApolloClientProvider {
   }
 
   private object JsonStringScalarAdapter : Adapter<String> {
-    private val gson = Gson()
-
     override fun fromJson(reader: JsonReader, customScalarAdapters: CustomScalarAdapters): String {
       return when (reader.peek()) {
         JsonReader.Token.STRING -> reader.nextString().orEmpty()
         else -> {
           val value = AnyAdapter.fromJson(reader, customScalarAdapters)
-          gson.toJson(value)
+          anyToJsonElement(value).toString()
         }
       }
     }
 
     override fun toJson(writer: JsonWriter, customScalarAdapters: CustomScalarAdapters, value: String) {
       writer.value(value)
+    }
+
+    private fun anyToJsonElement(value: Any?): JsonElement = when (value) {
+      null -> JsonNull
+      is Boolean -> JsonPrimitive(value)
+      is Number -> JsonPrimitive(value)
+      is String -> JsonPrimitive(value)
+      is Map<*, *> -> JsonObject(
+        value.entries.associate { (k, v) -> k.toString() to anyToJsonElement(v) },
+      )
+      is Iterable<*> -> JsonArray(value.map { anyToJsonElement(it) })
+      else -> JsonPrimitive(value.toString())
     }
   }
 
