@@ -536,9 +536,8 @@ internal fun HomeScreenContent(
                           )
                         }
                         items(root.children, key = { it.id }) { sub ->
-                          val label = if (sub.productsCount > 0) "${sub.name} (${sub.productsCount})" else sub.name
                           BuildoseFilterPillChip(
-                            label = label,
+                            label = sub.name,
                             selected = uiState.selectedSubcategoryId == sub.id,
                             onClick = {
                               haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)

@@ -91,7 +91,6 @@ class CatalogRepository(
             isRoot = true,
             description = null,
             imageUrl = root.imageUrl,
-            productsCount = root.productsCount,
             children = root.childCategories.map { child ->
               CatalogCategory(
                 id = child.id,
@@ -100,7 +99,6 @@ class CatalogRepository(
                 isRoot = false,
                 description = null,
                 imageUrl = child.imageUrl,
-                productsCount = child.productsCount,
               )
             },
           )
@@ -174,7 +172,7 @@ class CatalogRepository(
         items.forEach { productSummaryCache[it.id] = it }
         val result = CatalogSearchResult(
           products = items,
-          totalCount = conn?.totalCount ?: items.size,
+          totalCount = items.size,
           hasNextPage = conn?.pageInfo?.hasNextPage ?: false,
           endCursor = conn?.pageInfo?.endCursor,
         )

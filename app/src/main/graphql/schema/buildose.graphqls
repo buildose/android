@@ -98,7 +98,6 @@ type Brand {
   logoUrl: String
   name: String!
   onboardingProgress: Int!
-  productCount: Int!
   products: [Product!]!
   slug: String!
   status: BrandStatusEnum!
@@ -167,7 +166,6 @@ type Category {
   masterformatCode: String
   name: String!
   parent: Category
-  productsCount: Int!
   slug: String!
   uniformatCode: String
   updatedAt: DateTime!
@@ -840,7 +838,6 @@ Products search result with pagination info
 type ProductSearchResult {
   nodes: [Product!]!
   pageInfo: PageInfo!
-  totalCount: Int!
 }
 
 """

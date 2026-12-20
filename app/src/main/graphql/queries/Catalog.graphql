@@ -4,13 +4,11 @@ query GetCatalogFilters {
     name
     slug
     imageUrl
-    productsCount
     childCategories {
       id
       name
       slug
       imageUrl
-      productsCount
     }
   }
   brands {
@@ -104,7 +102,6 @@ query GetProductsSearch(
     first: $first
     after: $after
   ) {
-    totalCount
     pageInfo {
       hasNextPage
       endCursor

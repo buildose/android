@@ -15,7 +15,6 @@ data class CatalogCategory(
   val isRoot: Boolean,
   val description: String? = null,
   val imageUrl: String? = null,
-  val productsCount: Int = 0,
   val children: List<CatalogCategory> = emptyList(),
 )
 

@@ -383,13 +383,8 @@ internal fun CatalogScreenContent(
                         )
                       }
                       items(uiState.categories, key = { it.id }) { category ->
-                        val label = if (category.productsCount > 0) {
-                          "${category.name} (${category.productsCount})"
-                        } else {
-                          category.name
-                        }
                         BuildoseFilterPillChip(
-                          label = label,
+                          label = category.name,
                           selected = uiState.selectedCategoryId == category.id,
                           onClick = {
                             haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
@@ -418,13 +413,8 @@ internal fun CatalogScreenContent(
                             )
                           }
                           items(root.children, key = { it.id }) { sub ->
-                            val subLabel = if (sub.productsCount > 0) {
-                              "${sub.name} (${sub.productsCount})"
-                            } else {
-                              sub.name
-                            }
                             BuildoseFilterPillChip(
-                              label = subLabel,
+                              label = sub.name,
                               selected = uiState.selectedSubcategoryId == sub.id,
                               onClick = {
                                 haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
@@ -1428,9 +1418,8 @@ fun CatalogScreenPreview() {
             name = "Tiles & Stone",
             slug = "tiles-stone",
             isRoot = true,
-            productsCount = 340,
             children = listOf(
-              CatalogCategory("c1_1", "Vitrified Slabs", "vitrified-slabs", false, productsCount = 120),
+              CatalogCategory("c1_1", "Vitrified Slabs", "vitrified-slabs", false),
             ),
           ),
         ),
