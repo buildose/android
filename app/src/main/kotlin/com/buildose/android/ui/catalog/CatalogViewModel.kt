@@ -329,7 +329,7 @@ class CatalogViewModel(
       val result = catalogRepository.addProjectSku(
         projectId = project.id,
         productSkuId = sku.id,
-        quantity = sku.moq.toString(),
+        quantity = "1",
         unit = sku.unit,
       )
       val latest = _uiState.value as? CatalogUiState.Success ?: return@launch

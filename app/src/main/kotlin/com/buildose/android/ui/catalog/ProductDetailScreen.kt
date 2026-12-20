@@ -232,7 +232,7 @@ internal fun ProductDetailScreenContent(
       mutableStateOf(successState.projects.firstOrNull()?.id)
     }
     var quantityText by rememberSaveable(selectedSku.id) {
-      mutableStateOf(selectedSku.moq.toString())
+      mutableStateOf("1")
     }
     var noteText by rememberSaveable { mutableStateOf("") }
 
@@ -369,12 +369,12 @@ internal fun ProductDetailScreenContent(
               verticalArrangement = Arrangement.Center,
             ) {
               Text(
-                text = "MOQ / Unit",
+                text = "Unit",
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
               )
               Text(
-                text = "${selectedSku.moq} ${selectedSku.unit}",
+                text = selectedSku.unit,
                 style = MaterialTheme.typography.titleSmall,
                 fontWeight = FontWeight.SemiBold,
               )
@@ -395,7 +395,7 @@ internal fun ProductDetailScreenContent(
         Button(
           onClick = {
             val targetProject = successState.projects.firstOrNull { it.id == selectedProjectId }
-            val qty = quantityText.trim().ifBlank { selectedSku.moq.toString() }
+            val qty = quantityText.trim().ifBlank { "1" }
             if (targetProject != null) {
               showAddToProjectSheet = false
               onAddToBoq(targetProject, selectedSku, qty, noteText.trim().ifBlank { null })
@@ -627,7 +627,7 @@ internal fun ProductDetailScreenContent(
                       )
                       val stockLabel = if (activeSku.isAvailable) "Ready to quote" else "Currently unavailable"
                       Text(
-                        text = "MOQ ${activeSku.moq} ${activeSku.unit} · $stockLabel",
+                        text = stockLabel,
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                       )
@@ -1131,12 +1131,11 @@ fun ProductDetailScreenPreview() {
           shortDescription = "600 × 1200 mm architectural porcelain slab with R10 matte glaze.",
           startingPrice = "₹168",
           unit = "Sq.Ft",
-          moq = 16,
           isAvailable = true,
           isFeatured = true,
           skus = listOf(
-            ProductSkuOption("s1", "KAJ-ST-612-M", "Statuario White", "Statuario White", "₹168", "Sq.Ft", 16, true),
-            ProductSkuOption("s2", "KAJ-CH-612-M", "Matte Charcoal", "Matte Charcoal", "₹182", "Sq.Ft", 16, true),
+            ProductSkuOption("s1", "KAJ-ST-612-M", "Statuario White", "Statuario White", "₹168", "Sq.Ft", true),
+            ProductSkuOption("s2", "KAJ-CH-612-M", "Matte Charcoal", "Matte Charcoal", "₹182", "Sq.Ft", true),
           ),
           specifications = listOf(
             ProductSpecItem("Slip Rating", "R10 Matte"),

@@ -1003,7 +1003,7 @@ private fun ProductCatalogCard(
               overflow = TextOverflow.Ellipsis,
             )
             Text(
-              text = "per ${product.unit} · MOQ ${product.moq}",
+              text = "per ${product.unit}",
               style = MaterialTheme.typography.labelSmall,
               color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -1361,7 +1361,6 @@ private fun MaterialComparisonSheet(
               )
               HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
               CompareFieldRow("Price", "${product.startingPrice} / ${product.unit}")
-              CompareFieldRow("MOQ", "${product.moq} ${product.unit}")
               CompareFieldRow("SKUs", "${product.skus.size}")
               CompareFieldRow("Status", if (product.isAvailable) "Ready" else "Lead Time")
 
@@ -1446,7 +1445,6 @@ fun CatalogScreenPreview() {
             shortDescription = "600 x 1200 mm architectural porcelain slab with R10 matte glaze.",
             startingPrice = "₹168",
             unit = "Sq.Ft",
-            moq = 16,
             isAvailable = true,
             isFeatured = true,
             skus = listOf(
@@ -1457,7 +1455,6 @@ fun CatalogScreenPreview() {
                 variantLabel = "Statuario White",
                 pricePerUnit = "₹168",
                 unit = "Sq.Ft",
-                moq = 16,
                 isAvailable = true,
                 swatchColorHex = "#F3F2EE",
               ),

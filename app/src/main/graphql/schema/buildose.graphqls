@@ -855,7 +855,6 @@ type ProductSku {
   id: ID!
   images: [ActiveStorageAttachment!]!
   manufacturerPartNumber: String
-  moq: Int
   product: Product!
   salePrice: BigDecimal
   skuCode: String!

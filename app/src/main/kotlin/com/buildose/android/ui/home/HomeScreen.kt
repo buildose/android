@@ -1677,7 +1677,6 @@ fun HomeScreenAuthenticatedPreview() {
     shortDescription = "Full-body matte vitrified architectural slab.",
     startingPrice = "₹168",
     unit = "Sq.Ft",
-    moq = 16,
     isAvailable = true,
     isFeatured = true,
     skus = emptyList(),
