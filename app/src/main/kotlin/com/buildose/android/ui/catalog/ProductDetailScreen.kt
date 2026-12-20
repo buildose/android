@@ -625,8 +625,7 @@ internal fun ProductDetailScreenContent(
                           }
                         },
                       )
-                      val stockLabel = activeSku.stock?.let { "$it ${activeSku.unit} in stock" }
-                        ?: if (activeSku.isAvailable) "Ready to quote" else "Currently unavailable"
+                      val stockLabel = if (activeSku.isAvailable) "Ready to quote" else "Currently unavailable"
                       Text(
                         text = "MOQ ${activeSku.moq} ${activeSku.unit} · $stockLabel",
                         style = MaterialTheme.typography.bodySmall,
@@ -1136,8 +1135,8 @@ fun ProductDetailScreenPreview() {
           isAvailable = true,
           isFeatured = true,
           skus = listOf(
-            ProductSkuOption("s1", "KAJ-ST-612-M", "Statuario White", "Statuario White", "₹168", "Sq.Ft", 16, 1200, true),
-            ProductSkuOption("s2", "KAJ-CH-612-M", "Matte Charcoal", "Matte Charcoal", "₹182", "Sq.Ft", 16, 640, true),
+            ProductSkuOption("s1", "KAJ-ST-612-M", "Statuario White", "Statuario White", "₹168", "Sq.Ft", 16, true),
+            ProductSkuOption("s2", "KAJ-CH-612-M", "Matte Charcoal", "Matte Charcoal", "₹182", "Sq.Ft", 16, true),
           ),
           specifications = listOf(
             ProductSpecItem("Slip Rating", "R10 Matte"),

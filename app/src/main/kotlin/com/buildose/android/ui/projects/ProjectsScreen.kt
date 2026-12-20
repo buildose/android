@@ -72,7 +72,6 @@ import com.buildose.android.ui.components.BuildoseSpecCard
 import com.buildose.android.ui.theme.BuildoseTheme
 import com.buildose.android.ui.theme.statusApproved
 import com.buildose.android.ui.theme.statusDispatched
-import com.buildose.android.ui.theme.statusPending
 
 @Composable
 fun ProjectsScreen(
@@ -110,8 +109,7 @@ internal fun ProjectsScreenContent(
   val filterOptions = listOf(
     "ALL" to "All",
     "ACTIVE" to "Active",
-    "DRAFT" to "Draft",
-    "COMPLETED" to "Completed",
+    "ARCHIVED" to "Archived",
   )
 
   val projectCount = (uiState as? ProjectsUiState.Success)?.projects?.size ?: 0
@@ -485,8 +483,7 @@ private fun CompactProjectCard(
             modifier = Modifier.weight(1f),
           )
           val statusColor = when (project.status.uppercase()) {
-            "ACTIVE", "COMPLETED" -> statusApproved
-            "DRAFT" -> statusPending
+            "ACTIVE" -> statusApproved
             else -> statusDispatched
           }
           val statusLabel = if (project.activeRfqCount > 0) {

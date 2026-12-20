@@ -1458,7 +1458,6 @@ fun CatalogScreenPreview() {
                 pricePerUnit = "₹168",
                 unit = "Sq.Ft",
                 moq = 16,
-                stock = 1200,
                 isAvailable = true,
                 swatchColorHex = "#F3F2EE",
               ),

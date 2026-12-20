@@ -342,7 +342,6 @@ private fun GetProductsQuery.Product.toProductItem(): ProductItem {
       pricePerUnit = formatSkuPrice(sku.effectivePrice, sku.basePrice, sku.currency),
       unit = sku.unitOfMeasure,
       moq = 1,
-      stock = sku.stock,
       isAvailable = sku.available,
       swatchColorHex = sku.swatchColorHex,
     )
@@ -388,7 +387,6 @@ private fun GetProductsSearchQuery.Node.toProductItem(): ProductItem {
       pricePerUnit = formatSkuPrice(sku.effectivePrice, sku.basePrice, sku.currency),
       unit = sku.unitOfMeasure,
       moq = 1,
-      stock = sku.stock,
       isAvailable = sku.available,
       swatchColorHex = sku.swatchColorHex,
     )
@@ -434,7 +432,6 @@ private fun GetProductsByIdsQuery.ProductsById.toProductItem(): ProductItem {
       pricePerUnit = formatSkuPrice(sku.effectivePrice, sku.basePrice, sku.currency),
       unit = sku.unitOfMeasure,
       moq = 1,
-      stock = sku.stock,
       isAvailable = sku.available,
       swatchColorHex = sku.swatchColorHex,
     )
@@ -536,7 +533,6 @@ private fun GetProductDetailQuery.Product.toProductItem(): ProductItem {
       pricePerUnit = formatSkuPrice(sku.effectivePrice ?: sku.salePrice, sku.basePrice, sku.currency),
       unit = sku.unitOfMeasure,
       moq = 1,
-      stock = sku.stock,
       isAvailable = sku.available,
       swatchColorHex = sku.swatchColorHex,
       imageUrls = skuImages,

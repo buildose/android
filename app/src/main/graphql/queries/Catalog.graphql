@@ -77,7 +77,6 @@ query GetProducts($categoryId: ID, $brandId: ID, $search: String, $first: Int = 
       basePrice
       effectivePrice
       currency
-      stock
       available
       swatchColorHex
     }
@@ -151,7 +150,6 @@ query GetProductsSearch(
         basePrice
         effectivePrice
         currency
-        stock
         available
         swatchColorHex
       }
@@ -217,7 +215,6 @@ query GetProductDetail($id: ID!) {
       effectivePrice
       salePrice
       currency
-      stock
       available
       swatchColorHex
       specOverrides
@@ -287,7 +284,6 @@ query GetProductsByIds($ids: [ID!]!) {
       basePrice
       effectivePrice
       currency
-      stock
       available
       swatchColorHex
     }

@@ -52,7 +52,6 @@ data class ProductSkuOption(
   val pricePerUnit: String,
   val unit: String,
   val moq: Int,
-  val stock: Int?,
   val isAvailable: Boolean,
   val swatchColorHex: String? = null,
   val imageUrls: List<String> = emptyList(),

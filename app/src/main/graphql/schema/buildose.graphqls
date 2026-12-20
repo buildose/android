@@ -601,6 +601,16 @@ enum OrderFulfillmentStatusEnum {
   PENDING
 
   """
+  Processing
+  """
+  PROCESSING
+
+  """
+  Ready for dispatch
+  """
+  READY_FOR_DISPATCH
+
+  """
   Shipped
   """
   SHIPPED
@@ -935,9 +945,7 @@ type ProjectAddress {
   isDefault: Boolean!
   kind: String!
   line1: String!
-  line2: String
   name: String!
-  phone: String
   postalCode: String!
   project: Project!
   state: String!
@@ -1030,24 +1038,14 @@ type ProjectSpacePayload {
 
 enum ProjectStatusEnum {
   """
-  Project is archived
+  Active project
+  """
+  ACTIVE
+
+  """
+  Archived project
   """
   ARCHIVED
-
-  """
-  Project is completed
-  """
-  COMPLETED
-
-  """
-  Project is in progress
-  """
-  IN_PROGRESS
-
-  """
-  Project is pending
-  """
-  PENDING
 }
 
 """
@@ -1280,6 +1278,11 @@ enum QuoteResponseStatusEnum {
   DRAFT
 
   """
+  Expired
+  """
+  EXPIRED
+
+  """
   Submitted to builder
   """
   SUBMITTED
@@ -1367,29 +1370,19 @@ type RfqPayload {
 
 enum RfqStatusEnum {
   """
-  Being amended
-  """
-  AMENDING
-
-  """
-  Fully awarded
-  """
-  AWARDED
-
-  """
   Cancelled
   """
   CANCELLED
 
   """
-  Closed without award
+  Closed
   """
   CLOSED
 
   """
-  Draft RFQ
+  Expired
   """
-  DRAFT
+  EXPIRED
 
   """
   Open for quotes

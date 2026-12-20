@@ -107,9 +107,7 @@ private fun formatBudgetAmount(total: Double, currency: String = "INR"): String?
 
 private fun GetProjectsQuery.Project.toProjectSummary(): ProjectSummary {
   val primaryAddress = projectAddresses.firstOrNull()
-  val activeRfqs = rfqs.count {
-    it.status == RfqStatusEnum.DRAFT || it.status == RfqStatusEnum.OPEN || it.status == RfqStatusEnum.AMENDING
-  }
+  val activeRfqs = rfqs.count { it.status == RfqStatusEnum.OPEN }
   val computedTotal = checkoutTotal.toDoubleOrNull()?.takeIf { it > 0.0 } ?: projectSkus.sumOf { sku ->
     sku.quantity * (sku.productSku.basePrice?.toDoubleOrNull() ?: 0.0)
   }
@@ -159,9 +157,7 @@ private fun GetProjectDetailQuery.Project.toProjectDetailData(): ProjectDetailDa
     pincode = primaryAddress?.postalCode,
     spaceCount = projectSpaces.size,
     skuCount = projectSkus.size,
-    activeRfqCount = rfqs.count {
-      it.status == RfqStatusEnum.DRAFT || it.status == RfqStatusEnum.OPEN || it.status == RfqStatusEnum.AMENDING
-    },
+    activeRfqCount = rfqs.count { it.status == RfqStatusEnum.OPEN },
     estimatedBudget = formatBudgetAmount(computedTotal),
   )
 

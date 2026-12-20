@@ -21,7 +21,6 @@ class ProductDetailSpecsTest {
       pricePerUnit = "₹190",
       unit = "Sq.Ft",
       moq = 1,
-      stock = 40,
       isAvailable = true,
       specOverrides = mapOf("thickness_mm" to "12", "water_absorption" to "< 0.5%"),
       variantSpecs = listOf(ProductSpecItem(name = "Trim", value = "Sol")),
