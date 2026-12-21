@@ -137,7 +137,6 @@ dependencies {
 
   // GraphQL - Apollo Kotlin
   implementation(libs.apollo.runtime)
-  implementation(libs.apollo.adapters)
   implementation(libs.apollo.http.cache)
 
   // DataStore for secure token storage
