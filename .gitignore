@@ -31,7 +31,10 @@ local.properties
 /.idea/deviceManager.xml
 /.idea/gradle.xml
 /.idea/misc.xml
+/.idea/inspectionProfiles/
 .navigation/
+.agents/
+skills-lock.json
 
 # OS metadata
 .DS_Store
