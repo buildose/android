@@ -28,11 +28,6 @@ interface TokenRepository {
   fun getRefreshToken(): String?
   fun saveTokens(accessToken: String, refreshToken: String, expiresIn: Long)
   fun clearTokens()
-  fun isTokenExpired(): Boolean
-  fun savePkceSession(codeVerifier: String, state: String) {}
-  fun getPkceVerifier(): String? = null
-  fun getPkceState(): String? = null
-  fun clearPkceSession() {}
 }
 
 @Serializable
@@ -40,8 +35,6 @@ internal data class EncryptedAuthState(
   val accessToken: String? = null,
   val refreshToken: String? = null,
   val expiresAtMillis: Long = 0L,
-  val pkceCodeVerifier: String? = null,
-  val pkceState: String? = null,
 )
 
 internal object TokenPayloadCodec {
@@ -159,68 +152,5 @@ class TokenRepositoryImpl(private val context: Context) : TokenRepository {
       )
     }
   }
-
-  override fun isTokenExpired(): Boolean {
-    ensureLoaded()
-    return System.currentTimeMillis() >= cachedState.expiresAtMillis
-  }
-
-  override fun savePkceSession(codeVerifier: String, state: String) {
-    updateState(persistBlocking = true) { current ->
-      current.copy(pkceCodeVerifier = codeVerifier, pkceState = state)
-    }
-  }
-
-  override fun getPkceVerifier(): String? {
-    ensureLoaded()
-    return cachedState.pkceCodeVerifier
-  }
-
-  override fun getPkceState(): String? {
-    ensureLoaded()
-    return cachedState.pkceState
-  }
-
-  override fun clearPkceSession() {
-    updateState(persistBlocking = false) { current ->
-      current.copy(pkceCodeVerifier = null, pkceState = null)
-    }
-  }
 }
 
-class FakeTokenRepository : TokenRepository {
-  private var accessToken: String? = null
-  private var refreshToken: String? = null
-  private var expiresAt: Long = 0
-  private var pkceVerifier: String? = null
-  private var pkceState: String? = null
-
-  override fun getAccessToken(): String? = accessToken
-  override fun getRefreshToken(): String? = refreshToken
-  override fun saveTokens(accessToken: String, refreshToken: String, expiresIn: Long) {
-    this.accessToken = accessToken
-    this.refreshToken = refreshToken
-    this.expiresAt = System.currentTimeMillis() + (expiresIn * 1000)
-  }
-
-  override fun clearTokens() {
-    accessToken = null
-    refreshToken = null
-    expiresAt = 0
-  }
-
-  override fun isTokenExpired(): Boolean = System.currentTimeMillis() >= expiresAt
-
-  override fun savePkceSession(codeVerifier: String, state: String) {
-    pkceVerifier = codeVerifier
-    pkceState = state
-  }
-
-  override fun getPkceVerifier(): String? = pkceVerifier
-  override fun getPkceState(): String? = pkceState
-
-  override fun clearPkceSession() {
-    pkceVerifier = null
-    pkceState = null
-  }
-}

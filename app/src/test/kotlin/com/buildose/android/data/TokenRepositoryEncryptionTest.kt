@@ -20,8 +20,6 @@ class TokenRepositoryEncryptionTest {
       accessToken = "acc_123",
       refreshToken = "ref_456",
       expiresAtMillis = 1_800_000_000_000L,
-      pkceCodeVerifier = "ver_abc",
-      pkceState = "st_xyz",
     )
 
     val ciphertext = TokenPayloadCodec.encrypt(original, aead)

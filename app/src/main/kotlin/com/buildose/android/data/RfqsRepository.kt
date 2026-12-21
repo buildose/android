@@ -39,11 +39,10 @@ class RfqsRepository(
                 status = Optional.presentIfNotNull(status),
               ),
             ).execute()
-            if (res.hasErrors()) {
-              emptyList()
-            } else {
-              res.data?.rfqs?.map { it.toRfqSummary() }.orEmpty()
+            res.errors?.firstOrNull()?.let { error ->
+              throw Exception(error.message)
             }
+            res.data?.rfqs?.map { it.toRfqSummary() }.orEmpty()
           }
         }.awaitAll().flatten()
       }
@@ -123,10 +122,8 @@ private fun GetRfqsQuery.Rfq.toRfqSummary(): RfqSummary {
       deliveryTerms = primaryLine?.deliveryTerms?.name,
       status = response.status.name,
       validUntil = formatIsoDateLabel(response.validUntil),
-    )
-  }.sortedBy {
-    it.totalAmount.replace(Regex("[^0-9.]"), "").toDoubleOrNull() ?: Double.MAX_VALUE
-  }
+    ) to total
+  }.sortedBy { it.second }.map { it.first }
 
   val thumbs = rfqLines
     .flatMap { it.productSku.product.images }
@@ -181,10 +178,8 @@ private fun GetRfqDetailQuery.Rfq.toRfqSummary(): RfqSummary {
       deliveryTerms = primaryLine?.deliveryTerms?.name,
       status = response.status.name,
       validUntil = formatIsoDateLabel(response.validUntil),
-    )
-  }.sortedBy {
-    it.totalAmount.replace(Regex("[^0-9.]"), "").toDoubleOrNull() ?: Double.MAX_VALUE
-  }
+    ) to total
+  }.sortedBy { it.second }.map { it.first }
 
   val thumbs = rfqLines
     .flatMap { it.productSku.product.images }

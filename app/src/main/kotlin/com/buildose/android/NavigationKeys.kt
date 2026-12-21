@@ -3,14 +3,12 @@ package com.buildose.android
 import androidx.navigation3.runtime.NavKey
 import kotlinx.serialization.Serializable
 
-@Serializable data object Main : NavKey
 @Serializable data object Login : NavKey
 
-// Top-level tabs (5 primary destinations)
+// Top-level tabs (primary destinations)
 @Serializable data object Home : NavKey
 @Serializable data object Catalog : NavKey
 @Serializable data object Projects : NavKey
-@Serializable data object Rfqs : NavKey
 @Serializable data object Orders : NavKey
 
 // Secondary & detail destinations

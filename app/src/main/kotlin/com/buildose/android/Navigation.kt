@@ -67,7 +67,6 @@ import com.buildose.android.ui.catalog.ProductDetailScreen
 import com.buildose.android.ui.components.LocalAnimatedVisibilityScope
 import com.buildose.android.ui.components.LocalSharedTransitionScope
 import com.buildose.android.ui.home.HomeScreen
-import com.buildose.android.ui.main.MainScreen
 import com.buildose.android.ui.orders.OrderDetailScreen
 import com.buildose.android.ui.orders.ProcurementHubScreen
 import com.buildose.android.ui.orders.ProcurementTab
@@ -240,9 +239,6 @@ fun MainNavigation(
                   onLoginSuccess = onLoginSuccess,
                 )
               }
-              entry<Main> {
-                MainScreen(onItemClick = { navKey -> navigator.navigate(navKey) })
-              }
               entry<Home> {
                 CompositionLocalProvider(
                   LocalAnimatedVisibilityScope provides LocalNavAnimatedContentScope.current,
@@ -325,28 +321,6 @@ fun MainNavigation(
                     headline = "Manage project BOQs, site spaces, and material schedules.",
                     promptTitle = "Sign in to view Projects",
                     promptBody = "Projects are tied to your Buildose organization. Browse Home or Catalog freely, or sign in to continue.",
-                    contentBottomPadding = bottomBarPadding,
-                    onLoginSuccess = onLoginSuccess,
-                  )
-                }
-              }
-              entry<Rfqs> {
-                if (isAuthenticated) {
-                  ProcurementHubScreen(
-                    initialTab = ProcurementTab.RFQS,
-                    contentBottomPadding = bottomBarPadding,
-                    onRfqClick = { rfq ->
-                      navigator.navigate(RfqDetail(rfq.id))
-                    },
-                    onOrderClick = { order ->
-                      navigator.navigate(OrderDetail(order.id))
-                    },
-                  )
-                } else {
-                  LoginScreen(
-                    headline = "Compare dealer quotes and award project RFQs.",
-                    promptTitle = "Sign in to view RFQs",
-                    promptBody = "Sign in with your Buildose workspace to inspect open RFQs and dealer responses.",
                     contentBottomPadding = bottomBarPadding,
                     onLoginSuccess = onLoginSuccess,
                   )

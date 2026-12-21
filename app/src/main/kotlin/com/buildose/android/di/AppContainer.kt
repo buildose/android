@@ -25,7 +25,7 @@ class AppContainer(context: Context) {
 
   private val okHttpClient: OkHttpClient = ApolloClientProvider.provideOkHttpClient(context)
   private val tokenRepository: TokenRepository = TokenRepositoryImpl(context)
-  val authRepository: AuthRepository = AuthRepository(context, tokenRepository, okHttpClient)
+  val authRepository: AuthRepository = AuthRepository(context, tokenRepository)
   private val apolloClient: ApolloClient = ApolloClientProvider.provideApolloClient(
     context = context,
     tokenRepository = tokenRepository,

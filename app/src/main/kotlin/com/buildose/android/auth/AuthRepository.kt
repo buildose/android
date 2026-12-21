@@ -15,9 +15,6 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
-import kotlinx.serialization.SerialName
-import kotlinx.serialization.Serializable
-import kotlinx.serialization.json.Json
 import net.openid.appauth.AuthorizationException
 import net.openid.appauth.AuthorizationRequest
 import net.openid.appauth.AuthorizationResponse
@@ -27,28 +24,16 @@ import net.openid.appauth.GrantTypeValues
 import net.openid.appauth.ResponseTypeValues
 import net.openid.appauth.TokenRequest
 import net.openid.appauth.TokenResponse as AppAuthTokenResponse
-import okhttp3.OkHttpClient
-import okhttp3.Request
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
-
-data class UserInfo(
-  val sub: String,
-  val email: String,
-  val name: String? = null,
-  val preferredUsername: String? = null,
-)
 
 class AuthRepository(
   private val context: Context,
   private val tokenRepository: TokenRepository,
-  private val okHttpClient: OkHttpClient,
 ) {
 
   private val _authState = MutableStateFlow<AuthState>(AuthState.Unknown)
   val authState: StateFlow<AuthState> = _authState.asStateFlow()
-
-  private val jsonCodec = Json { ignoreUnknownKeys = true }
 
   private val serviceConfig = AuthorizationServiceConfiguration(
     Uri.parse(BuildConfig.OAUTH_AUTHORIZE_URL),
@@ -160,70 +145,26 @@ class AuthRepository(
       }
     }
 
-  private fun persistAppAuthTokens(response: AppAuthTokenResponse) {
+  private suspend fun persistAppAuthTokens(response: AppAuthTokenResponse) {
     val accessToken = response.accessToken ?: throw AuthException("Missing access token")
     val refreshToken = response.refreshToken ?: tokenRepository.getRefreshToken().orEmpty()
     val expiresInSeconds = response.accessTokenExpirationTime?.let { expMillis ->
       ((expMillis - System.currentTimeMillis()) / 1000L).coerceAtLeast(60L)
     } ?: 7200L
 
-    tokenRepository.saveTokens(
-      accessToken = accessToken,
-      refreshToken = refreshToken,
-      expiresIn = expiresInSeconds,
-    )
-  }
-
-  suspend fun getUserInfo(): UserInfo? {
-    val accessToken = tokenRepository.getAccessToken() ?: return null
-
-    val request = Request.Builder()
-      .url("https://buildose.com/oauth/userinfo")
-      .addHeader("Authorization", "Bearer $accessToken")
-      .addHeader("Accept", "application/json")
-      .build()
-
-    val (code, isSuccessful, responseBody) = withContext(Dispatchers.IO) {
-      okHttpClient.newCall(request).execute().use { response ->
-        Triple(response.code, response.isSuccessful, response.body?.string())
-      }
+    withContext(Dispatchers.IO) {
+      tokenRepository.saveTokens(
+        accessToken = accessToken,
+        refreshToken = refreshToken,
+        expiresIn = expiresInSeconds,
+      )
     }
-    if (responseBody == null) return null
-
-    if (!isSuccessful) {
-      if (code == 401) {
-        val refreshed = refreshAccessToken()
-        if (refreshed) return getUserInfo()
-      }
-      return null
-    }
-
-    return parseUserInfo(responseBody)
   }
 
   fun logout() {
-    tokenRepository.clearPkceSession()
-    tokenRepository.clearTokens()
     _authState.value = AuthState.Unauthenticated
+    authScope.launch { tokenRepository.clearTokens() }
   }
-
-  private fun parseUserInfo(json: String): UserInfo {
-    val payload = jsonCodec.decodeFromString<UserInfoPayload>(json)
-    return UserInfo(
-      sub = payload.sub,
-      email = payload.email,
-      name = payload.name,
-      preferredUsername = payload.preferredUsername,
-    )
-  }
-
-  @Serializable
-  private data class UserInfoPayload(
-    val sub: String,
-    val email: String,
-    val name: String? = null,
-    @SerialName("preferred_username") val preferredUsername: String? = null,
-  )
 
   sealed interface AuthState {
     object Unknown : AuthState

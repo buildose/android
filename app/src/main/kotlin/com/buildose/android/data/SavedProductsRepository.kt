@@ -73,11 +73,18 @@ class SavedProductsRepository(
     scope.launch {
       persistSavedIds(next)
       if (isAuthenticated) {
-        val result = catalogRepository.toggleFavoriteProduct(productId)
-        if (result is Result.Success) {
-          val serverAdjusted = if (result.data) _savedIds.value + productId else _savedIds.value - productId
-          _savedIds.value = serverAdjusted
-          persistSavedIds(serverAdjusted)
+        when (val result = catalogRepository.toggleFavoriteProduct(productId)) {
+          is Result.Success -> {
+            val serverAdjusted = if (result.data) _savedIds.value + productId else _savedIds.value - productId
+            _savedIds.value = serverAdjusted
+            persistSavedIds(serverAdjusted)
+          }
+          is Result.Failure -> {
+            // Roll back the optimistic toggle so local bookmarks match the server.
+            val reverted = if (wasSaved) _savedIds.value + productId else _savedIds.value - productId
+            _savedIds.value = reverted
+            persistSavedIds(reverted)
+          }
         }
       }
     }
