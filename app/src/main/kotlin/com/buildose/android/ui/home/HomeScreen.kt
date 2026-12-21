@@ -63,8 +63,9 @@ import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material.icons.rounded.Verified
 import androidx.compose.material3.Button
-import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ContainedLoadingIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -199,7 +200,7 @@ fun HomeScreen(
   )
 }
 
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class, ExperimentalLayoutApi::class)
 @Composable
 internal fun HomeScreenContent(
   uiState: HomeUiState,
@@ -674,7 +675,7 @@ internal fun HomeScreenContent(
                       .padding(vertical = 16.dp),
                     contentAlignment = Alignment.Center,
                   ) {
-                    CircularProgressIndicator()
+                    ContainedLoadingIndicator()
                   }
                 }
               }

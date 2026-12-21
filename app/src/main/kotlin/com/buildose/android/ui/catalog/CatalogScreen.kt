@@ -57,8 +57,9 @@ import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material.icons.rounded.Verified
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ContainedLoadingIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -200,7 +201,7 @@ fun CatalogScreen(
   )
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 internal fun CatalogScreenContent(
   uiState: CatalogUiState,
@@ -540,7 +541,7 @@ internal fun CatalogScreenContent(
                         .padding(vertical = 16.dp),
                       contentAlignment = Alignment.Center,
                     ) {
-                      CircularProgressIndicator()
+                      ContainedLoadingIndicator()
                     }
                   }
                 }

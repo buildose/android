@@ -32,10 +32,15 @@ import androidx.compose.material.icons.rounded.LocalShipping
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.RequestQuote
 import androidx.compose.material3.Button
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -130,6 +135,7 @@ fun ProcurementHubScreen(
   )
 }
 
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 internal fun ProcurementHubContent(
   initialTab: ProcurementTab,
@@ -196,39 +202,55 @@ internal fun ProcurementHubContent(
           )
         }
 
-        Surface(
-          shape = CircleShape,
-          color = MaterialTheme.colorScheme.surfaceContainer,
-          border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+        SingleChoiceSegmentedButtonRow(
           modifier = Modifier.fillMaxWidth(),
         ) {
-          Row(
-            modifier = Modifier
-              .fillMaxWidth()
-              .padding(4.dp),
-            horizontalArrangement = Arrangement.spacedBy(4.dp),
-          ) {
-            HubSegmentButton(
-              label = "Quotations (RFQs)",
-              icon = Icons.Rounded.RequestQuote,
-              selected = selectedTab == ProcurementTab.RFQS,
-              onClick = {
-                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                selectedTab = ProcurementTab.RFQS
-              },
-              modifier = Modifier.weight(1f),
-            )
-            HubSegmentButton(
-              label = "Orders",
-              icon = Icons.Rounded.LocalShipping,
-              selected = selectedTab == ProcurementTab.ORDERS,
-              onClick = {
-                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                selectedTab = ProcurementTab.ORDERS
-              },
-              modifier = Modifier.weight(1f),
-            )
-          }
+          SegmentedButton(
+            selected = selectedTab == ProcurementTab.RFQS,
+            onClick = {
+              haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+              selectedTab = ProcurementTab.RFQS
+            },
+            shape = SegmentedButtonDefaults.itemShape(index = 0, count = 2),
+            icon = {
+              Icon(
+                imageVector = Icons.Rounded.RequestQuote,
+                contentDescription = null,
+                modifier = Modifier.size(18.dp),
+              )
+            },
+            label = {
+              Text(
+                text = "Quotations (RFQs)",
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+              )
+            },
+            modifier = Modifier.weight(1f),
+          )
+          SegmentedButton(
+            selected = selectedTab == ProcurementTab.ORDERS,
+            onClick = {
+              haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+              selectedTab = ProcurementTab.ORDERS
+            },
+            shape = SegmentedButtonDefaults.itemShape(index = 1, count = 2),
+            icon = {
+              Icon(
+                imageVector = Icons.Rounded.LocalShipping,
+                contentDescription = null,
+                modifier = Modifier.size(18.dp),
+              )
+            },
+            label = {
+              Text(
+                text = "Orders",
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+              )
+            },
+            modifier = Modifier.weight(1f),
+          )
         }
       }
     },
@@ -391,44 +413,6 @@ internal fun ProcurementHubContent(
           }
         }
       }
-    }
-  }
-}
-
-@Composable
-private fun HubSegmentButton(
-  label: String,
-  icon: ImageVector,
-  selected: Boolean,
-  onClick: () -> Unit,
-  modifier: Modifier = Modifier,
-) {
-  Surface(
-    onClick = onClick,
-    modifier = modifier,
-    shape = CircleShape,
-    color = if (selected) MaterialTheme.colorScheme.surfaceContainerLowest else Color.Transparent,
-    shadowElevation = if (selected) 1.dp else 0.dp,
-  ) {
-    Row(
-      modifier = Modifier.padding(horizontal = 10.dp, vertical = 9.dp),
-      horizontalArrangement = Arrangement.Center,
-      verticalAlignment = Alignment.CenterVertically,
-    ) {
-      Icon(
-        imageVector = icon,
-        contentDescription = null,
-        tint = if (selected) BuildoseTerracotta else MaterialTheme.colorScheme.onSurfaceVariant,
-        modifier = Modifier.size(18.dp),
-      )
-      Text(
-        text = label,
-        style = MaterialTheme.typography.labelMedium,
-        color = if (selected) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
-        maxLines = 1,
-        overflow = TextOverflow.Ellipsis,
-        modifier = Modifier.padding(start = 6.dp),
-      )
     }
   }
 }

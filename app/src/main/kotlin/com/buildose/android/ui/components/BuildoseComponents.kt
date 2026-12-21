@@ -10,6 +10,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.isSystemInDarkTheme
@@ -36,6 +37,9 @@ import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material3.ContainedLoadingIndicator
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -141,14 +145,15 @@ fun BuildoseCircleIconButton(
   iconTint: Color = MaterialTheme.colorScheme.onSurface,
   showDot: Boolean = false,
 ) {
-  Surface(
+  IconButton(
     onClick = onClick,
-    modifier = modifier.size(size),
-    shape = CircleShape,
-    color = containerColor,
-    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+    modifier = modifier
+      .size(size)
+      .clip(CircleShape)
+      .background(containerColor)
+      .border(1.dp, MaterialTheme.colorScheme.outlineVariant, CircleShape),
   ) {
-    Box(contentAlignment = Alignment.Center) {
+    Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
       Icon(
         imageVector = icon,
         contentDescription = contentDescription,
@@ -187,40 +192,32 @@ fun BuildoseFilterPillChip(
     else -> MaterialTheme.colorScheme.surfaceContainer
   }
   val contentColor = when {
-    selected && isDark -> MaterialTheme.colorScheme.onPrimary
-    selected -> Color.White
+    selected -> MaterialTheme.colorScheme.onPrimary
     else -> MaterialTheme.colorScheme.onSurface
   }
-  val border = if (selected) {
-    null
-  } else {
-    BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
-  }
-
-  Surface(
+  FilterChip(
+    selected = selected,
     onClick = onClick,
     modifier = modifier,
     shape = CircleShape,
-    color = containerColor,
-    contentColor = contentColor,
-    border = border,
-  ) {
-    Row(
-      modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
-      verticalAlignment = Alignment.CenterVertically,
-      horizontalArrangement = Arrangement.spacedBy(6.dp),
-    ) {
-      if (leadingIcon != null) {
-        leadingIcon()
-      }
+    label = {
       Text(
         text = label,
         style = MaterialTheme.typography.labelMedium,
         maxLines = 1,
         overflow = TextOverflow.Ellipsis,
       )
-    }
-  }
+    },
+    leadingIcon = leadingIcon,
+    colors = FilterChipDefaults.filterChipColors(
+      containerColor = MaterialTheme.colorScheme.surfaceContainer,
+      labelColor = MaterialTheme.colorScheme.onSurface,
+      iconColor = MaterialTheme.colorScheme.onSurface,
+      selectedContainerColor = containerColor,
+      selectedLabelColor = contentColor,
+      selectedLeadingIconColor = contentColor,
+    ),
+  )
 }
 
 /**

@@ -17,7 +17,6 @@ val CommissionerFontFamily = FontFamily(
   Font(R.font.commissioner_regular, FontWeight.Normal),
   Font(R.font.commissioner_medium, FontWeight.Medium),
   Font(R.font.commissioner_semibold, FontWeight.SemiBold),
-  Font(R.font.commissioner_semibold, FontWeight.Bold),
 )
 
 val Typography = Typography(
