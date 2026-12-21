@@ -219,7 +219,7 @@ internal fun ProjectsScreenContent(
           horizontalArrangement = Arrangement.spacedBy(8.dp),
           modifier = Modifier.padding(bottom = 12.dp),
         ) {
-          items(filterOptions, key = { it.first }) { (key, label) ->
+          items(filterOptions, key = { it.first }, contentType = { "filter" }) { (key, label) ->
             BuildoseFilterPillChip(
               label = label,
               selected = selectedFilter == key,
@@ -315,7 +315,7 @@ internal fun ProjectsScreenContent(
             ),
             verticalArrangement = Arrangement.spacedBy(12.dp),
           ) {
-            itemsIndexed(filteredProjects, key = { _, p -> p.id }) { index, project ->
+            itemsIndexed(filteredProjects, key = { _, p -> p.id }, contentType = { _, _ -> "project" }) { index, project ->
               if (index == 0) {
                 FeaturedProjectMoodboardCard(
                   project = project,

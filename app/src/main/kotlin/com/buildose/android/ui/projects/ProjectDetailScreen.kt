@@ -429,7 +429,7 @@ internal fun ProjectDetailScreenContent(
                     },
                   )
                 }
-                items(loaded.spaces, key = { it.id }) { space ->
+                items(loaded.spaces, key = { it.id }, contentType = { "space" }) { space ->
                   val haptics = LocalHapticFeedback.current
                   BuildoseFilterPillChip(
                     label = space.name,
@@ -537,7 +537,7 @@ internal fun ProjectDetailScreenContent(
                   }
                 }
               } else {
-                items(loaded.skus, key = { it.id }) { sku ->
+                items(loaded.skus, key = { it.id }, contentType = { "sku" }) { sku ->
                   BoqLineItemCard(
                     sku = sku,
                     selected = sku.id in selectedSkuIds,
@@ -597,7 +597,7 @@ internal fun ProjectDetailScreenContent(
                   }
                 }
               } else {
-                items(filteredDocs, key = { "${it.first.id}_${it.second.id}" }) { (space, doc) ->
+                items(filteredDocs, key = { "${it.first.id}_${it.second.id}" }, contentType = { "doc" }) { (space, doc) ->
                   DocumentAttachmentCard(
                     spaceName = space.name,
                     doc = doc,
@@ -661,7 +661,7 @@ internal fun ProjectDetailScreenContent(
                   }
                 }
               } else {
-                items(notesEntries, key = { "note_${it.id}" }) { sku ->
+                items(notesEntries, key = { "note_${it.id}" }, contentType = { "note" }) { sku ->
                   BuildoseSpecCard(modifier = Modifier.padding(horizontal = 16.dp)) {
                     Column(
                       modifier = Modifier.padding(16.dp),
@@ -718,7 +718,7 @@ internal fun ProjectDetailScreenContent(
                   }
                 }
               } else {
-                items(loaded.rfqs, key = { it.id }) { rfq ->
+                items(loaded.rfqs, key = { it.id }, contentType = { "rfq" }) { rfq ->
                   BuildoseSpecCard(
                     onClick = { onOpenRfq(rfq.id) },
                     modifier = Modifier.padding(horizontal = 16.dp),
@@ -760,7 +760,7 @@ internal fun ProjectDetailScreenContent(
                   modifier = Modifier.padding(horizontal = 16.dp),
                 )
               }
-              items(loaded.orders, key = { it.id }) { order ->
+              items(loaded.orders, key = { it.id }, contentType = { "order" }) { order ->
                 BuildoseSpecCard(
                   onClick = { onOpenOrder(order.id) },
                   modifier = Modifier.padding(horizontal = 16.dp),

@@ -15,6 +15,8 @@ import com.buildose.android.graphql.type.BrandStatusEnum
 import com.buildose.android.graphql.type.DealerStatusEnum
 import com.buildose.android.graphql.type.ProductSortEnum
 import com.buildose.android.graphql.type.ToggleFavoriteProductInput
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
@@ -168,7 +170,9 @@ class CatalogRepository(
         Result.Failure(Exception(response.errors?.firstOrNull()?.message ?: "GraphQL error"))
       } else {
         val conn = response.data?.productsSearch
-        val items = conn?.nodes?.map { it.toProductItem() } ?: emptyList()
+        val items = withContext(Dispatchers.Default) {
+          conn?.nodes?.map { it.toProductItem() } ?: emptyList()
+        }
         items.forEach { productSummaryCache[it.id] = it }
         val result = CatalogSearchResult(
           products = items,
@@ -210,7 +214,9 @@ class CatalogRepository(
       if (response.hasErrors()) {
         Result.Failure(Exception(response.errors?.firstOrNull()?.message ?: "GraphQL error"))
       } else {
-        val items = response.data?.products?.nodes?.map { it.toProductItem() } ?: emptyList()
+        val items = withContext(Dispatchers.Default) {
+          response.data?.products?.nodes?.map { it.toProductItem() } ?: emptyList()
+        }
         items.forEach { productSummaryCache[it.id] = it }
         Result.Success(items)
       }

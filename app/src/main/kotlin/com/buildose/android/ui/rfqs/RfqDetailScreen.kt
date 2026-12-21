@@ -227,7 +227,7 @@ internal fun RfqDetailScreenContent(
             BuildoseSectionHeader(title = "Requested Line Items")
           }
 
-          items(rfq.lines, key = { it.id }) { line ->
+          items(rfq.lines, key = { it.id }, contentType = { "line" }) { line ->
             BuildoseSpecCard {
               Row(
                 modifier = Modifier
@@ -281,7 +281,7 @@ internal fun RfqDetailScreenContent(
               )
             }
           } else {
-            items(rfq.quotes, key = { it.id }) { quote ->
+            items(rfq.quotes, key = { it.id }, contentType = { "quote" }) { quote ->
               DealerQuoteCard(
                 quote = quote,
                 isAwarded = quote.status.equals("ACCEPTED", ignoreCase = true),

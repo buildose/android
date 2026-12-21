@@ -9,9 +9,11 @@ import com.buildose.android.graphql.GetRfqsQuery
 import com.buildose.android.graphql.type.CreateRfqInput
 import java.text.NumberFormat
 import java.util.Locale
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.withContext
 
 class RfqsRepository(
   private val apolloClient: ApolloClient,
@@ -30,21 +32,23 @@ class RfqsRepository(
         return Result.Success(emptyList())
       }
 
-      val allRfqs = coroutineScope {
-        projects.map { project ->
-          async {
-            val res = apolloClient.query(
-              GetRfqsQuery(
-                projectId = project.id,
-                status = Optional.presentIfNotNull(status),
-              ),
-            ).execute()
-            res.errors?.firstOrNull()?.let { error ->
-              throw Exception(error.message)
+      val allRfqs = withContext(Dispatchers.Default) {
+        coroutineScope {
+          projects.map { project ->
+            async {
+              val res = apolloClient.query(
+                GetRfqsQuery(
+                  projectId = project.id,
+                  status = Optional.presentIfNotNull(status),
+                ),
+              ).execute()
+              res.errors?.firstOrNull()?.let { error ->
+                throw Exception(error.message)
+              }
+              res.data?.rfqs?.map { it.toRfqSummary() }.orEmpty()
             }
-            res.data?.rfqs?.map { it.toRfqSummary() }.orEmpty()
-          }
-        }.awaitAll().flatten()
+          }.awaitAll().flatten()
+        }
       }
 
       Result.Success(allRfqs)
@@ -61,7 +65,7 @@ class RfqsRepository(
       } else {
         val rfq = response.data?.rfq
           ?: return Result.Failure(Exception("RFQ not found"))
-        Result.Success(rfq.toRfqSummary())
+        Result.Success(withContext(Dispatchers.Default) { rfq.toRfqSummary() })
       }
     } catch (e: Exception) {
       Result.Failure(e)

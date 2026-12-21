@@ -314,7 +314,7 @@ internal fun HomeScreenContent(
                   onClick = { draftBrand = null },
                 )
               }
-              items(successState.brands, key = { it.id }) { brand ->
+              items(successState.brands, key = { it.id }, contentType = { "brand" }) { brand ->
                 BuildoseFilterPillChip(
                   label = brand.name,
                   selected = draftBrand == brand.id,
@@ -498,7 +498,7 @@ internal fun HomeScreenContent(
                     contentPadding = PaddingValues(horizontal = 16.dp),
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                   ) {
-                    items(uiState.categories, key = { it.id }) { category ->
+                    items(uiState.categories, key = { it.id }, contentType = { "category" }) { category ->
                       CategoryThumbnailTile(
                         category = category,
                         selected = category.id == uiState.selectedCategoryId,
@@ -528,7 +528,7 @@ internal fun HomeScreenContent(
                             onClick = { onSelectSubcategory(null) },
                           )
                         }
-                        items(root.children, key = { it.id }) { sub ->
+                        items(root.children, key = { it.id }, contentType = { "subcategory" }) { sub ->
                           BuildoseFilterPillChip(
                             label = sub.name,
                             selected = uiState.selectedSubcategoryId == sub.id,
@@ -558,7 +558,7 @@ internal fun HomeScreenContent(
                     contentPadding = PaddingValues(horizontal = 16.dp),
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                   ) {
-                    items(uiState.featuredProducts, key = { it.id }) { product ->
+                    items(uiState.featuredProducts, key = { it.id }, contentType = { "featured_product" }) { product ->
                       FeaturedMaterialCard(
                         product = product,
                         isSaved = product.id in uiState.savedProductIds || product.isFavorited,
@@ -606,7 +606,7 @@ internal fun HomeScreenContent(
                     contentPadding = PaddingValues(horizontal = 16.dp),
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                   ) {
-                    items(uiState.brands, key = { it.id }) { brand ->
+                    items(uiState.brands, key = { it.id }, contentType = { "brand" }) { brand ->
                       HomeBrandCard(
                         brand = brand,
                         selected = uiState.selectedBrandId == brand.id,
@@ -654,7 +654,7 @@ internal fun HomeScreenContent(
                 }
               }
             } else {
-              items(uiState.products, key = { it.id }) { product ->
+              items(uiState.products, key = { it.id }, contentType = { "product" }) { product ->
                 SpecificationFeedCard(
                   product = product,
                   isSaved = product.id in uiState.savedProductIds || product.isFavorited,
@@ -691,7 +691,7 @@ internal fun HomeScreenContent(
                     contentPadding = PaddingValues(horizontal = 16.dp),
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                   ) {
-                    items(uiState.dealers, key = { it.id }) { dealer ->
+                    items(uiState.dealers, key = { it.id }, contentType = { "dealer" }) { dealer ->
                       HomeDealerCard(dealer = dealer)
                     }
                   }
@@ -949,7 +949,7 @@ private fun SearchSuggestionsDrawer(
         color = MaterialTheme.colorScheme.onSurfaceVariant,
       )
       LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        items(brands, key = { "sugg_${it.id}" }) { brand ->
+        items(brands, key = { "sugg_${it.id}" }, contentType = { "brand" }) { brand ->
           BuildoseFilterPillChip(
             label = brand.name,
             selected = false,

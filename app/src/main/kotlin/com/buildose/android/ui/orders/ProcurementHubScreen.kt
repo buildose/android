@@ -282,7 +282,7 @@ internal fun ProcurementHubContent(
                 ),
                 verticalArrangement = Arrangement.spacedBy(14.dp),
               ) {
-                items(rfqsState.rfqs, key = { it.id }) { rfq ->
+                items(rfqsState.rfqs, key = { it.id }, contentType = { "rfq" }) { rfq ->
                   RfqHubBasketCard(
                     rfq = rfq,
                     onClick = { onRfqClick(rfq) },
@@ -347,7 +347,7 @@ internal fun ProcurementHubContent(
                   contentPadding = PaddingValues(horizontal = 16.dp),
                   horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                  items(orderFilters, key = { it.first }) { (key, label) ->
+                  items(orderFilters, key = { it.first }, contentType = { "filter" }) { (key, label) ->
                     BuildoseFilterPillChip(
                       label = label,
                       selected = selectedOrderFilter == key,
@@ -379,7 +379,7 @@ internal fun ProcurementHubContent(
                   }
                 }
               } else {
-                items(filteredOrders, key = { it.id }) { order ->
+                items(filteredOrders, key = { it.id }, contentType = { "order" }) { order ->
                   OrderHubCard(
                     order = order,
                     onClick = { onOrderClick(order) },

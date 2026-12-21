@@ -242,11 +242,15 @@ fun BuildoseMaterialThumbnail(
     contentAlignment = Alignment.Center,
   ) {
     if (!imageUrl.isNullOrBlank()) {
-      AsyncImage(
-        model = ImageRequest.Builder(LocalContext.current)
+      val context = LocalContext.current
+      val imageRequest = remember(context, imageUrl) {
+        ImageRequest.Builder(context)
           .data(imageUrl)
           .crossfade(150)
-          .build(),
+          .build()
+      }
+      AsyncImage(
+        model = imageRequest,
         contentDescription = contentDescription,
         contentScale = ContentScale.Crop,
         modifier = Modifier.fillMaxSize(),

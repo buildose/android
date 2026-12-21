@@ -350,7 +350,7 @@ internal fun OrderDetailScreenContent(
               BuildoseSectionHeader(title = "Dispatch & Fulfillment")
             }
 
-            items(loaded.fulfillments, key = { it.id }) { fulfillment ->
+            items(loaded.fulfillments, key = { it.id }, contentType = { "fulfillment" }) { fulfillment ->
               BuildoseSpecCard {
                 Column(
                   modifier = Modifier.padding(18.dp),
@@ -410,7 +410,7 @@ internal fun OrderDetailScreenContent(
             BuildoseSectionHeader(title = "Order Line Items")
           }
 
-          items(loaded.items, key = { it.id }) { item ->
+          items(loaded.items, key = { it.id }, contentType = { "order_item" }) { item ->
             BuildoseSpecCard {
               Row(
                 modifier = Modifier

@@ -377,7 +377,7 @@ internal fun CatalogScreenContent(
                           },
                         )
                       }
-                      items(uiState.categories, key = { it.id }) { category ->
+                      items(uiState.categories, key = { it.id }, contentType = { "category" }) { category ->
                         BuildoseFilterPillChip(
                           label = category.name,
                           selected = uiState.selectedCategoryId == category.id,
@@ -407,7 +407,7 @@ internal fun CatalogScreenContent(
                               onClick = { onSelectSubcategory(null) },
                             )
                           }
-                          items(root.children, key = { it.id }) { sub ->
+                          items(root.children, key = { it.id }, contentType = { "subcategory" }) { sub ->
                             BuildoseFilterPillChip(
                               label = sub.name,
                               selected = uiState.selectedSubcategoryId == sub.id,
@@ -431,7 +431,7 @@ internal fun CatalogScreenContent(
                     contentPadding = PaddingValues(horizontal = 16.dp),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                   ) {
-                    items(uiState.brands, key = { it.id }) { brand ->
+                    items(uiState.brands, key = { it.id }, contentType = { "brand" }) { brand ->
                       val selected = uiState.selectedBrandId == brand.id
                       BuildoseFilterPillChip(
                         label = brand.name,
@@ -508,7 +508,7 @@ internal fun CatalogScreenContent(
                   )
                 }
               } else {
-                items(uiState.products, key = { it.id }) { product ->
+                items(uiState.products, key = { it.id }, contentType = { "product" }) { product ->
                   val isSaved = product.id in uiState.savedProductIds || product.isFavorited
                   val isCompared = product.id in uiState.compareProductIds
                   ProductCatalogCard(
@@ -752,7 +752,7 @@ private fun CatalogHeaderBand(
           horizontalArrangement = Arrangement.spacedBy(8.dp),
           verticalAlignment = Alignment.CenterVertically,
         ) {
-          items(state.recentSearches, key = { "recent_$it" }) { term ->
+          items(state.recentSearches, key = { "recent_$it" }, contentType = { "recent_search" }) { term ->
             BuildoseFilterPillChip(
               label = term,
               selected = false,
