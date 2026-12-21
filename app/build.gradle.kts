@@ -36,8 +36,8 @@ android {
     applicationId = "com.buildose.android"
     minSdk = 24
     targetSdk = 37
-    versionCode = 1
-    versionName = "1.0.0"
+    versionCode = 2
+    versionName = "1.0.1"
     buildConfigField("String", "GRAPHQL_ENDPOINT", "\"https://buildose.com/graphql\"")
     buildConfigField("String", "OAUTH_AUTHORIZE_URL", "\"https://buildose.com/oauth/authorize\"")
     buildConfigField("String", "OAUTH_TOKEN_URL", "\"https://buildose.com/oauth/token\"")
