@@ -98,7 +98,7 @@ type Brand {
   logoUrl: String
   name: String!
   onboardingProgress: Int!
-  products: [Product!]!
+  products(after: String, before: String, first: Int, last: Int): ProductConnection!
   slug: String!
   status: BrandStatusEnum!
   updatedAt: DateTime!
@@ -836,8 +836,20 @@ type Product {
 Products search result with pagination info
 """
 type ProductSearchResult {
+  edges: [ProductEdge!]!
   nodes: [Product!]!
   pageInfo: PageInfo!
+}
+
+type ProductConnection {
+  edges: [ProductEdge!]!
+  nodes: [Product!]!
+  pageInfo: PageInfo!
+}
+
+type ProductEdge {
+  cursor: String!
+  node: Product
 }
 
 """
@@ -856,7 +868,6 @@ type ProductSku {
   salePrice: BigDecimal
   skuCode: String!
   specOverrides: JSON
-  stock: Int
   swatchColorHex: String
   unitOfMeasure: String!
   unitVolume: BigDecimal
@@ -1091,7 +1102,7 @@ type Query {
   """
   Current user's favorite products
   """
-  favoriteProducts: [Product!]!
+  favoriteProducts(after: String, before: String, first: Int, last: Int): ProductConnection!
 
   """
   Current authenticated user
@@ -1116,17 +1127,17 @@ type Query {
   """
   Products (catalog)
   """
-  products(after: String, brandId: ID, categoryId: ID, first: Int = 20, search: String): [Product!]!
+  products(after: String, before: String, brandId: ID, categoryId: ID, first: Int, last: Int, search: String): ProductConnection!
 
   """
   Fetch multiple products by IDs
   """
-  productsByIds(ids: [ID!]!): [Product!]!
+  productsByIds(after: String, before: String, first: Int, ids: [ID!]!, last: Int): ProductConnection!
 
   """
   Products with pagination and filtering
   """
-  productsSearch(after: String, before: String, brandId: ID, categoryId: ID, featured: Boolean, first: Int = 20, inStockOnly: Boolean, includeSubcategories: Boolean = true, last: Int, search: String, sortBy: ProductSortEnum = RELEVANCE, specFilters: [SpecFilterInput!]): ProductSearchResult!
+  productsSearch(after: String, before: String, brandId: ID, categoryId: ID, featured: Boolean, first: Int, includeSubcategories: Boolean = true, last: Int, search: String, sortBy: ProductSortEnum = RELEVANCE, specFilters: [SpecFilterInput!]): ProductSearchResult!
 
   """
   Single project by ID

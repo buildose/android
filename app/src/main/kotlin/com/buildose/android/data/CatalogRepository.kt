@@ -41,7 +41,7 @@ private data class SearchCacheKey(
   val brandId: String?,
   val search: String?,
   val sortBy: ProductSortOption,
-  val inStockOnly: Boolean,
+  val after: String?,
 )
 
 class CatalogRepository(
@@ -61,14 +61,14 @@ class CatalogRepository(
     brandId: String? = null,
     search: String? = null,
     sortBy: ProductSortOption = ProductSortOption.RELEVANCE,
-    inStockOnly: Boolean = false,
+    after: String? = null,
   ): CatalogSearchResult? {
     val key = SearchCacheKey(
       categoryId = categoryId,
       brandId = brandId,
       search = search?.trim()?.takeIf { it.isNotBlank() },
       sortBy = sortBy,
-      inStockOnly = inStockOnly,
+      after = after,
     )
     return searchCache[key]
   }
@@ -141,9 +141,9 @@ class CatalogRepository(
     brandId: String? = null,
     search: String? = null,
     sortBy: ProductSortOption = ProductSortOption.RELEVANCE,
-    inStockOnly: Boolean = false,
     featuredOnly: Boolean = false,
     first: Int = 30,
+    after: String? = null,
   ): Result<CatalogSearchResult> {
     val cleanSearch = search?.trim()?.takeIf { it.isNotBlank() }
     val gqlSort = when (sortBy) {
@@ -159,9 +159,9 @@ class CatalogRepository(
         brandId = Optional.presentIfNotNull(brandId),
         search = Optional.presentIfNotNull(cleanSearch),
         featured = Optional.presentIfNotNull(if (featuredOnly) true else null),
-        inStockOnly = Optional.presentIfNotNull(if (inStockOnly) true else null),
         sortBy = Optional.present(gqlSort),
         first = Optional.present(first),
+        after = Optional.presentIfNotNull(after),
       )
       val response = apolloClient.query(query).execute()
       if (response.hasErrors()) {
@@ -177,7 +177,7 @@ class CatalogRepository(
           endCursor = conn?.pageInfo?.endCursor,
         )
         if (!featuredOnly) {
-          searchCache[SearchCacheKey(categoryId, brandId, cleanSearch, sortBy, inStockOnly)] = result
+          searchCache[SearchCacheKey(categoryId, brandId, cleanSearch, sortBy, after)] = result
         }
         Result.Success(result)
       }
@@ -210,7 +210,7 @@ class CatalogRepository(
       if (response.hasErrors()) {
         Result.Failure(Exception(response.errors?.firstOrNull()?.message ?: "GraphQL error"))
       } else {
-        val items = response.data?.products?.map { it.toProductItem() } ?: emptyList()
+        val items = response.data?.products?.nodes?.map { it.toProductItem() } ?: emptyList()
         items.forEach { productSummaryCache[it.id] = it }
         Result.Success(items)
       }
@@ -239,14 +239,25 @@ class CatalogRepository(
   suspend fun getProductsByIds(ids: List<String>): Result<List<ProductItem>> {
     if (ids.isEmpty()) return Result.Success(emptyList())
     return try {
-      val response = apolloClient.query(GetProductsByIdsQuery(ids = ids)).execute()
-      if (response.hasErrors()) {
-        Result.Failure(Exception(response.errors?.firstOrNull()?.message ?: "GraphQL error"))
-      } else {
-        val items = response.data?.productsByIds?.map { it.toProductItem() } ?: emptyList()
-        items.forEach { productSummaryCache[it.id] = it }
-        Result.Success(items)
-      }
+      val all = mutableListOf<ProductItem>()
+      var after: String? = null
+      do {
+        val query = GetProductsByIdsQuery(
+          ids = ids,
+          first = Optional.present(100),
+          after = Optional.presentIfNotNull(after),
+        )
+        val response = apolloClient.query(query).execute()
+        if (response.hasErrors()) {
+          return Result.Failure(Exception(response.errors?.firstOrNull()?.message ?: "GraphQL error"))
+        }
+        val conn = response.data?.productsByIds ?: break
+        val page = conn.nodes.map { it.toProductItem() }
+        all += page
+        page.forEach { productSummaryCache[it.id] = it }
+        after = conn.pageInfo.endCursor?.takeIf { conn.pageInfo.hasNextPage }
+      } while (after != null)
+      Result.Success(all)
     } catch (e: Exception) {
       val cached = ids.mapNotNull { productSummaryCache[it] }
       if (cached.isNotEmpty()) Result.Success(cached) else Result.Failure(e)
@@ -255,13 +266,22 @@ class CatalogRepository(
 
   suspend fun getFavoriteProductIds(): Result<Set<String>> {
     return try {
-      val response = apolloClient.query(GetFavoriteProductsQuery()).execute()
-      if (response.hasErrors()) {
-        Result.Failure(Exception(response.errors?.firstOrNull()?.message ?: "GraphQL error"))
-      } else {
-        val ids = response.data?.favoriteProducts?.map { it.id }?.toSet() ?: emptySet()
-        Result.Success(ids)
-      }
+      val ids = mutableSetOf<String>()
+      var after: String? = null
+      do {
+        val query = GetFavoriteProductsQuery(
+          first = Optional.present(100),
+          after = Optional.presentIfNotNull(after),
+        )
+        val response = apolloClient.query(query).execute()
+        if (response.hasErrors()) {
+          return Result.Failure(Exception(response.errors?.firstOrNull()?.message ?: "GraphQL error"))
+        }
+        val conn = response.data?.favoriteProducts ?: break
+        ids += conn.nodes.map { it.id }
+        after = conn.pageInfo.endCursor?.takeIf { conn.pageInfo.hasNextPage }
+      } while (after != null)
+      Result.Success(ids)
     } catch (e: Exception) {
       Result.Failure(e)
     }
@@ -329,7 +349,7 @@ private fun formatSkuPrice(effectivePrice: String?, basePrice: String?, currency
   return formatCurrencyAmount(currency, clean)
 }
 
-private fun GetProductsQuery.Product.toProductItem(): ProductItem {
+private fun GetProductsQuery.Node.toProductItem(): ProductItem {
   val primaryCategory = categories.firstOrNull()
   val skuOptions = skus.map { sku ->
     ProductSkuOption(
@@ -415,7 +435,7 @@ private fun GetProductsSearchQuery.Node.toProductItem(): ProductItem {
   )
 }
 
-private fun GetProductsByIdsQuery.ProductsById.toProductItem(): ProductItem {
+private fun GetProductsByIdsQuery.Node.toProductItem(): ProductItem {
   val primaryCategory = categories.firstOrNull()
   val skuOptions = skus.map { sku ->
     ProductSkuOption(

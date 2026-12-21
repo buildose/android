@@ -33,50 +33,56 @@ query GetCatalogFilters {
   }
 }
 
-query GetProducts($categoryId: ID, $brandId: ID, $search: String, $first: Int = 30) {
-  products(categoryId: $categoryId, brandId: $brandId, search: $search, first: $first) {
-    id
-    name
-    slug
-    description
-    shortDescription
-    tagline
-    isAvailable
-    isFavorited
-    brand {
-      id
-      name
+query GetProducts($categoryId: ID, $brandId: ID, $search: String, $first: Int = 30, $after: String) {
+  products(categoryId: $categoryId, brandId: $brandId, search: $search, first: $first, after: $after) {
+    pageInfo {
+      hasNextPage
+      endCursor
     }
-    categories {
+    nodes {
       id
       name
       slug
-    }
-    images {
-      id
-      name
-      thumbnailUrl
-    }
-    specifications {
-      id
-      value
-      unit
-      specAttribute {
+      description
+      shortDescription
+      tagline
+      isAvailable
+      isFavorited
+      brand {
         id
         name
-        label
-        key
       }
-    }
-    skus {
-      id
-      skuCode
-      unitOfMeasure
-      basePrice
-      effectivePrice
-      currency
-      available
-      swatchColorHex
+      categories {
+        id
+        name
+        slug
+      }
+      images {
+        id
+        name
+        thumbnailUrl
+      }
+      specifications {
+        id
+        value
+        unit
+        specAttribute {
+          id
+          name
+          label
+          key
+        }
+      }
+      skus {
+        id
+        skuCode
+        unitOfMeasure
+        basePrice
+        effectivePrice
+        currency
+        available
+        swatchColorHex
+      }
     }
   }
 }
@@ -86,7 +92,6 @@ query GetProductsSearch(
   $brandId: ID
   $search: String
   $featured: Boolean
-  $inStockOnly: Boolean
   $sortBy: ProductSortEnum = RELEVANCE
   $first: Int = 30
   $after: String
@@ -96,7 +101,6 @@ query GetProductsSearch(
     brandId: $brandId
     search: $search
     featured: $featured
-    inStockOnly: $inStockOnly
     includeSubcategories: true
     sortBy: $sortBy
     first: $first
@@ -239,57 +243,69 @@ query GetProductDetail($id: ID!) {
   }
 }
 
-query GetProductsByIds($ids: [ID!]!) {
-  productsByIds(ids: $ids) {
-    id
-    name
-    slug
-    description
-    shortDescription
-    tagline
-    isAvailable
-    isFavorited
-    brand {
-      id
-      name
+query GetProductsByIds($ids: [ID!]!, $first: Int = 100, $after: String) {
+  productsByIds(ids: $ids, first: $first, after: $after) {
+    pageInfo {
+      hasNextPage
+      endCursor
     }
-    categories {
+    nodes {
       id
       name
       slug
-    }
-    images {
-      id
-      name
-      thumbnailUrl
-    }
-    specifications {
-      id
-      value
-      unit
-      specAttribute {
+      description
+      shortDescription
+      tagline
+      isAvailable
+      isFavorited
+      brand {
         id
         name
-        label
-        key
       }
-    }
-    skus {
-      id
-      skuCode
-      unitOfMeasure
-      basePrice
-      effectivePrice
-      currency
-      available
-      swatchColorHex
+      categories {
+        id
+        name
+        slug
+      }
+      images {
+        id
+        name
+        thumbnailUrl
+      }
+      specifications {
+        id
+        value
+        unit
+        specAttribute {
+          id
+          name
+          label
+          key
+        }
+      }
+      skus {
+        id
+        skuCode
+        unitOfMeasure
+        basePrice
+        effectivePrice
+        currency
+        available
+        swatchColorHex
+      }
     }
   }
 }
 
-query GetFavoriteProducts {
-  favoriteProducts {
-    id
+query GetFavoriteProducts($first: Int = 100, $after: String) {
+  favoriteProducts(first: $first, after: $after) {
+    pageInfo {
+      hasNextPage
+      endCursor
+    }
+    nodes {
+      id
+    }
   }
 }
 

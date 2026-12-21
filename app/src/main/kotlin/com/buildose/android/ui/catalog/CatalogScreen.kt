@@ -49,7 +49,6 @@ import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.CloudOff
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.FavoriteBorder
-import androidx.compose.material.icons.rounded.Inventory2
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.RestartAlt
 import androidx.compose.material.icons.rounded.Search
@@ -71,7 +70,6 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
@@ -184,8 +182,8 @@ fun CatalogScreen(
     onSearchQueryChange = { viewModel.onSearchQueryChange(it) },
     onSubmitSearch = { viewModel.submitSearch(it) },
     onClearRecentSearches = { viewModel.clearRecentSearches() },
-    onApplyFilterOptions = { sort, inStock, brandId ->
-      viewModel.applyFilterOptions(sort, inStock, brandId)
+    onApplyFilterOptions = { sort, brandId ->
+      viewModel.applyFilterOptions(sort, brandId)
     },
     onToggleSavedOnly = { viewModel.toggleSavedOnly() },
     onToggleSaved = { viewModel.toggleSaved(it) },
@@ -214,7 +212,7 @@ internal fun CatalogScreenContent(
   onSelectSubcategory: (String?) -> Unit = {},
   onSubmitSearch: (String) -> Unit = onSearchQueryChange,
   onClearRecentSearches: () -> Unit = {},
-  onApplyFilterOptions: (ProductSortOption, Boolean, String?) -> Unit = { _, _, _ -> },
+  onApplyFilterOptions: (ProductSortOption, String?) -> Unit = { _, _ -> },
   onToggleSavedOnly: () -> Unit = {},
   onToggleSaved: (String) -> Unit = {},
   onToggleCompare: (String) -> Unit = {},
@@ -245,12 +243,11 @@ internal fun CatalogScreenContent(
   if (showFilterSheet && successState != null) {
     CatalogFilterSortSheet(
       currentSort = successState.sortBy,
-      currentInStockOnly = successState.inStockOnly,
       currentBrandId = successState.selectedBrandId,
       brands = successState.brands,
       onDismiss = { showFilterSheet = false },
-      onApply = { sort, inStock, brandId ->
-        onApplyFilterOptions(sort, inStock, brandId)
+      onApply = { sort, brandId ->
+        onApplyFilterOptions(sort, brandId)
         showFilterSheet = false
       },
       onReset = {
@@ -316,11 +313,9 @@ internal fun CatalogScreenContent(
             uiState.selectedSubcategoryId != null ||
             uiState.selectedBrandId != null ||
             uiState.searchQuery.isNotBlank() ||
-            uiState.inStockOnly ||
             uiState.savedOnly ||
             uiState.sortBy != ProductSortOption.RELEVANCE
           val hasSheetOverrides = uiState.sortBy != ProductSortOption.RELEVANCE ||
-            uiState.inStockOnly ||
             uiState.selectedBrandId != null
 
           Column(modifier = Modifier.fillMaxSize()) {
@@ -339,10 +334,6 @@ internal fun CatalogScreenContent(
               onToggleSavedOnly = {
                 haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                 onToggleSavedOnly()
-              },
-              onToggleInStockOnly = {
-                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                onApplyFilterOptions(uiState.sortBy, !uiState.inStockOnly, uiState.selectedBrandId)
               },
               onResetFilters = {
                 haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
@@ -503,7 +494,7 @@ internal fun CatalogScreenContent(
                     subtitle = if (uiState.savedOnly) {
                       "Tap the heart icon on any material card or PDP to build your architectural shortlist."
                     } else {
-                      "Try adjusting your search keywords, trade category, or stock filters."
+                      "Try adjusting your search keywords, trade category, or filters."
                     },
                     actionLabel = if (hasActiveFilter) "Reset Filters" else null,
                     onActionClick = if (hasActiveFilter) onResetFilters else null,
@@ -579,7 +570,6 @@ private fun CatalogHeaderBand(
   onSubmitSearch: (String) -> Unit,
   onClearRecentSearches: () -> Unit,
   onToggleSavedOnly: () -> Unit,
-  onToggleInStockOnly: () -> Unit,
   onResetFilters: () -> Unit,
 ) {
   val focusManager = LocalFocusManager.current
@@ -780,18 +770,6 @@ private fun CatalogHeaderBand(
               imageVector = if (state.savedOnly) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
               contentDescription = null,
               tint = if (state.savedOnly) BuildoseTerracotta else MaterialTheme.colorScheme.onSurfaceVariant,
-              modifier = Modifier.size(15.dp),
-            )
-          },
-        )
-        BuildoseFilterPillChip(
-          label = "In Stock",
-          selected = state.inStockOnly,
-          onClick = onToggleInStockOnly,
-          leadingIcon = {
-            Icon(
-              imageVector = Icons.Rounded.Inventory2,
-              contentDescription = null,
               modifier = Modifier.size(15.dp),
             )
           },
@@ -1133,16 +1111,14 @@ private fun CompareFloatingTray(
 @Composable
 private fun CatalogFilterSortSheet(
   currentSort: ProductSortOption,
-  currentInStockOnly: Boolean,
   currentBrandId: String?,
   brands: List<BrandSummary>,
   onDismiss: () -> Unit,
-  onApply: (ProductSortOption, Boolean, String?) -> Unit,
+  onApply: (ProductSortOption, String?) -> Unit,
   onReset: () -> Unit,
 ) {
   val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
   var selectedSort by remember { mutableStateOf(currentSort) }
-  var inStockOnly by remember { mutableStateOf(currentInStockOnly) }
   var selectedBrandId by remember { mutableStateOf(currentBrandId) }
 
   ModalBottomSheet(
@@ -1194,37 +1170,6 @@ private fun CatalogFilterSortSheet(
         }
       }
 
-      Surface(
-        shape = RoundedCornerShape(14.dp),
-        color = MaterialTheme.colorScheme.surfaceContainer,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-      ) {
-        Row(
-          modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 14.dp, vertical = 10.dp),
-          horizontalArrangement = Arrangement.SpaceBetween,
-          verticalAlignment = Alignment.CenterVertically,
-        ) {
-          Column(modifier = Modifier.weight(1f)) {
-            Text(
-              text = "In-Stock Materials Only",
-              style = MaterialTheme.typography.titleSmall,
-              fontWeight = FontWeight.SemiBold,
-            )
-            Text(
-              text = "Hide items with dealer lead-time or zero stock",
-              style = MaterialTheme.typography.bodySmall,
-              color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-          }
-          Switch(
-            checked = inStockOnly,
-            onCheckedChange = { inStockOnly = it },
-          )
-        }
-      }
-
       if (brands.isNotEmpty()) {
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
           Text(
@@ -1256,7 +1201,7 @@ private fun CatalogFilterSortSheet(
       }
 
       Button(
-        onClick = { onApply(selectedSort, inStockOnly, selectedBrandId) },
+        onClick = { onApply(selectedSort, selectedBrandId) },
         shape = CircleShape,
         modifier = Modifier.fillMaxWidth(),
       ) {

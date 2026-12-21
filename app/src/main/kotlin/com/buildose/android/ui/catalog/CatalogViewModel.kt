@@ -38,7 +38,6 @@ sealed interface CatalogUiState {
     val selectedBrandId: String? = null,
     val searchQuery: String = "",
     val sortBy: ProductSortOption = ProductSortOption.RELEVANCE,
-    val inStockOnly: Boolean = false,
     val savedOnly: Boolean = false,
     val savedProductIds: Set<String> = emptySet(),
     val recentSearches: List<String> = emptyList(),
@@ -55,7 +54,6 @@ private data class CatalogFilterTrigger(
   val brandId: String?,
   val search: String,
   val sortBy: ProductSortOption,
-  val inStockOnly: Boolean,
   val savedOnly: Boolean,
   val nonce: Int,
 )
@@ -71,7 +69,7 @@ class CatalogViewModel(
   val uiState: StateFlow<CatalogUiState> = _uiState.asStateFlow()
 
   private val filterTrigger = MutableStateFlow(
-    CatalogFilterTrigger(null, null, "", ProductSortOption.RELEVANCE, false, false, 0),
+    CatalogFilterTrigger(null, null, "", ProductSortOption.RELEVANCE, false, 0),
   )
   private var isAuthenticated: Boolean = false
   private var triggerNonce = 0
@@ -131,7 +129,6 @@ class CatalogViewModel(
                 brandId = req.brandId,
                 search = req.search,
                 sortBy = req.sortBy,
-                inStockOnly = req.inStockOnly,
               )
             }
             emit(result)
@@ -282,11 +279,10 @@ class CatalogViewModel(
     savedProductsRepository?.clearRecentSearches()
   }
 
-  fun applyFilterOptions(sortBy: ProductSortOption, inStockOnly: Boolean, brandId: String?) {
+  fun applyFilterOptions(sortBy: ProductSortOption, brandId: String?) {
     val current = _uiState.value as? CatalogUiState.Success ?: return
     val updated = current.copy(
       sortBy = sortBy,
-      inStockOnly = inStockOnly,
       selectedBrandId = brandId,
       savedOnly = false,
     )
@@ -354,7 +350,6 @@ class CatalogViewModel(
       selectedBrandId = null,
       searchQuery = "",
       sortBy = ProductSortOption.RELEVANCE,
-      inStockOnly = false,
       savedOnly = false,
     )
     _uiState.value = updated
@@ -381,7 +376,6 @@ class CatalogViewModel(
       brandId = state.selectedBrandId,
       search = state.searchQuery,
       sortBy = state.sortBy,
-      inStockOnly = state.inStockOnly,
       savedOnly = state.savedOnly,
       nonce = triggerNonce,
     )

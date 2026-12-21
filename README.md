@@ -15,7 +15,7 @@ Native Android application for **Buildose** — an architectural and constructio
 ## Features
 
 - **Home & Discovery Launchpad** — Editorial lookbook hero, PIN/city selector, 2-level architectural trade drilldown (`Category -> childCategories`), verified brands spotlight, featured material rail, saved shortlist shortcut, and live search.
-- **Material Catalog & Compare** — Debounced `productsSearch` across specifications, brands, and SKUs with sort options (`Relevance`, `Featured`, `Newest`, `Price`), `In Stock` and `Saved` filters, real SKU color swatches, technical spec chips, side-by-side Material Comparison modal, and 1-tap `+ BOQ` project pinning.
+- **Material Catalog & Compare** — Debounced `productsSearch` across specifications, brands, and SKUs with sort options (`Relevance`, `Featured`, `Newest`, `Price`), saved filters, real SKU color swatches, technical spec chips, side-by-side Material Comparison modal, and 1-tap `+ BOQ` project pinning.
 - **Product Detail (PDP)** — Shared-element hero transition, SKU-specific swipeable gallery with zoom preview, swatch & variant selector with per-SKU technical specification overrides, downloadable specification sheets, dealer coverage, persistent bookmarks, and Add-to-BOQ modal sheet.
 - **Projects & BOQ Workspace** — Project overview, space-scoped documents/drawings, Bill of Quantities (BOQ) line-item quantity steppers (`+` / `-`), takeoff notes, and direct RFQ creation.
 - **Quotations (RFQs) & Orders Hub** — Unified Procurement Hub with dealer quote comparison, RFQ award tracking, order approval/rejection (`SplitButtonLayout`), and site dispatch/POD tracking.

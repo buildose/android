@@ -48,7 +48,6 @@ sealed interface HomeUiState {
     val selectedSubcategoryId: String? = null,
     val selectedBrandId: String? = null,
     val sortBy: ProductSortOption = ProductSortOption.RELEVANCE,
-    val inStockOnly: Boolean = false,
     val savedProductIds: Set<String> = emptySet(),
     val recentSearches: List<String> = emptyList(),
     val isFilteringProducts: Boolean = false,
@@ -61,7 +60,6 @@ private data class HomeFilterTrigger(
   val brandId: String?,
   val search: String,
   val sortBy: ProductSortOption,
-  val inStockOnly: Boolean,
   val nonce: Int,
 )
 
@@ -78,7 +76,7 @@ class HomeViewModel(
   val uiState: StateFlow<HomeUiState> = _uiState.asStateFlow()
 
   private val filterTrigger = MutableStateFlow(
-    HomeFilterTrigger(null, null, "", ProductSortOption.RELEVANCE, false, 0),
+    HomeFilterTrigger(null, null, "", ProductSortOption.RELEVANCE, 0),
   )
 
   private var isAuthenticated: Boolean = false
@@ -121,7 +119,6 @@ class HomeViewModel(
               brandId = req.brandId,
               search = req.search,
               sortBy = req.sortBy,
-              inStockOnly = req.inStockOnly,
             )
             emit(result)
           }
@@ -205,13 +202,11 @@ class HomeViewModel(
 
   fun applyFilters(
     sortBy: ProductSortOption,
-    inStockOnly: Boolean,
     brandId: String?,
   ) {
     val current = _uiState.value as? HomeUiState.Success ?: return
     val updated = current.copy(
       sortBy = sortBy,
-      inStockOnly = inStockOnly,
       selectedBrandId = brandId,
     )
     _uiState.value = updated
@@ -226,7 +221,6 @@ class HomeViewModel(
       selectedSubcategoryId = null,
       selectedBrandId = null,
       sortBy = ProductSortOption.RELEVANCE,
-      inStockOnly = false,
     )
     _uiState.value = updated
     emitFilterTrigger(updated)
@@ -239,7 +233,6 @@ class HomeViewModel(
       brandId = state.selectedBrandId,
       search = state.searchQuery,
       sortBy = state.sortBy,
-      inStockOnly = state.inStockOnly,
       nonce = triggerNonce,
     )
   }
@@ -277,7 +270,6 @@ class HomeViewModel(
           brandId = currentSuccess?.selectedBrandId,
           search = currentSuccess?.searchQuery,
           sortBy = currentSuccess?.sortBy ?: ProductSortOption.RELEVANCE,
-          inStockOnly = currentSuccess?.inStockOnly ?: false,
         )
       }
       val featuredDeferred = async {
@@ -322,7 +314,6 @@ class HomeViewModel(
         selectedSubcategoryId = currentSuccess?.selectedSubcategoryId,
         selectedBrandId = currentSuccess?.selectedBrandId,
         sortBy = currentSuccess?.sortBy ?: ProductSortOption.RELEVANCE,
-        inStockOnly = currentSuccess?.inStockOnly ?: false,
         savedProductIds = savedProductsRepository?.savedIds?.value ?: emptySet(),
         recentSearches = savedProductsRepository?.recentSearches?.value ?: emptyList(),
         isFilteringProducts = false,

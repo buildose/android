@@ -70,7 +70,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
@@ -179,7 +178,7 @@ fun HomeScreen(
     onSelectCategory = { viewModel.selectCategory(it) },
     onSelectSubcategory = { viewModel.selectSubcategory(it) },
     onSelectBrand = { viewModel.selectBrand(it) },
-    onApplyFilters = { sort, stock, brand -> viewModel.applyFilters(sort, stock, brand) },
+    onApplyFilters = { sort, brand -> viewModel.applyFilters(sort, brand) },
     onResetFilters = { viewModel.resetDiscoveryFilters() },
     onBrowseCatalog = onBrowseCatalog,
     onOpenSaved = onOpenSaved,
@@ -209,7 +208,7 @@ internal fun HomeScreenContent(
   onSelectCategory: (String?) -> Unit,
   onSelectSubcategory: (String?) -> Unit,
   onSelectBrand: (String?) -> Unit,
-  onApplyFilters: (ProductSortOption, Boolean, String?) -> Unit,
+  onApplyFilters: (ProductSortOption, String?) -> Unit,
   onResetFilters: () -> Unit,
   onBrowseCatalog: (categoryId: String?, brandId: String?) -> Unit,
   onOpenSaved: () -> Unit,
@@ -242,7 +241,6 @@ internal fun HomeScreenContent(
   if (showFilterSheet && successState != null) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     var draftSort by remember(successState.sortBy) { mutableStateOf(successState.sortBy) }
-    var draftInStock by remember(successState.inStockOnly) { mutableStateOf(successState.inStockOnly) }
     var draftBrand by remember(successState.selectedBrandId) { mutableStateOf(successState.selectedBrandId) }
 
     ModalBottomSheet(
@@ -272,7 +270,6 @@ internal fun HomeScreenContent(
           TextButton(
             onClick = {
               draftSort = ProductSortOption.RELEVANCE
-              draftInStock = false
               draftBrand = null
             },
           ) {
@@ -321,27 +318,11 @@ internal fun HomeScreenContent(
           }
         }
 
-        Row(
-          modifier = Modifier.fillMaxWidth(),
-          horizontalArrangement = Arrangement.SpaceBetween,
-          verticalAlignment = Alignment.CenterVertically,
-        ) {
-          Column {
-            Text("In-Stock SKUs Only", style = MaterialTheme.typography.titleSmall)
-            Text(
-              "Show materials currently ready to dispatch",
-              style = MaterialTheme.typography.bodySmall,
-              color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-          }
-          Switch(checked = draftInStock, onCheckedChange = { draftInStock = it })
-        }
-
         Button(
           onClick = {
             haptics.performHapticFeedback(HapticFeedbackType.LongPress)
             showFilterSheet = false
-            onApplyFilters(draftSort, draftInStock, draftBrand)
+            onApplyFilters(draftSort, draftBrand)
           },
           shape = CircleShape,
           modifier = Modifier
@@ -379,7 +360,7 @@ internal fun HomeScreenContent(
         StickySearchBar(
           query = successState?.searchQuery.orEmpty(),
           hasActiveAdvancedFilters = successState != null &&
-            (successState.sortBy != ProductSortOption.RELEVANCE || successState.inStockOnly),
+            (successState.sortBy != ProductSortOption.RELEVANCE),
           onFocusChange = { isSearchFocused = it },
           onQueryChange = onSearchQueryChange,
           onSubmit = {
@@ -444,8 +425,7 @@ internal fun HomeScreenContent(
           uiState.selectedCategoryId != null ||
           uiState.selectedSubcategoryId != null ||
           uiState.selectedBrandId != null ||
-          uiState.sortBy != ProductSortOption.RELEVANCE ||
-          uiState.inStockOnly
+          uiState.sortBy != ProductSortOption.RELEVANCE
 
         val selectedRootCategory = uiState.categories.firstOrNull { it.id == uiState.selectedCategoryId }
 
@@ -1742,7 +1722,7 @@ fun HomeScreenAuthenticatedPreview() {
       onSelectCategory = {},
       onSelectSubcategory = {},
       onSelectBrand = {},
-      onApplyFilters = { _, _, _ -> },
+      onApplyFilters = { _, _ -> },
       onResetFilters = {},
       onBrowseCatalog = { _, _ -> },
       onOpenSaved = {},
