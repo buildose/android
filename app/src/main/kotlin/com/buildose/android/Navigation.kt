@@ -355,7 +355,7 @@ fun MainNavigation(
               entry<Orders> {
                 if (isAuthenticated) {
                   ProcurementHubScreen(
-                    initialTab = ProcurementTab.RFQS,
+                    initialTab = ProcurementTab.ORDERS,
                     requestedTab = requestedProcurementTab,
                     tabRequestNonce = procurementTabNonce,
                     onTabRequestConsumed = { requestedProcurementTab = null },

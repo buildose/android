@@ -55,7 +55,19 @@ jobs:
         run: ./gradlew testDebugUnitTest
 
       - name: Build release & debug APKs
-        run: ./gradlew assembleRelease assembleDebug
+        env:
+          BUILDOSE_KEYSTORE_PATH: ${{ github.workspace }}/release.keystore
+          BUILDOSE_KEYSTORE_PASSWORD: ${{ secrets.BUILDOSE_KEYSTORE_PASSWORD }}
+          BUILDOSE_KEY_ALIAS: ${{ secrets.BUILDOSE_KEY_ALIAS }}
+          BUILDOSE_KEY_PASSWORD: ${{ secrets.BUILDOSE_KEY_PASSWORD }}
+        run: |
+          if [ -n "${{ secrets.BUILDOSE_KEYSTORE_BASE64 }}" ]; then
+            echo "${{ secrets.BUILDOSE_KEYSTORE_BASE64 }}" | base64 --decode > release.keystore
+          fi
+          ./gradlew assembleRelease assembleDebug
+
+      - name: Verify signed release APK exists
+        run: test -f app/build/outputs/apk/release/app-release.apk
 
       - name: Rename APKs
         run: |

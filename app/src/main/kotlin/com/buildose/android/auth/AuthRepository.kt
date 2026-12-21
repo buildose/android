@@ -6,10 +6,13 @@ import android.net.Uri
 import androidx.browser.customtabs.CustomTabsIntent
 import com.buildose.android.BuildConfig
 import com.buildose.android.data.TokenRepository
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.SerialName
@@ -56,13 +59,19 @@ class AuthRepository(
     AuthorizationService(context)
   }
 
+  private val authScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
   init {
     checkAuthState()
   }
 
   private fun checkAuthState() {
-    val hasTokens = tokenRepository.getAccessToken() != null
-    _authState.value = if (hasTokens) AuthState.Authenticated else AuthState.Unauthenticated
+    authScope.launch {
+      val hasTokens = tokenRepository.getAccessToken() != null
+      if (_authState.value == AuthState.Unknown) {
+        _authState.value = if (hasTokens) AuthState.Authenticated else AuthState.Unauthenticated
+      }
+    }
   }
 
   fun createAuthorizationIntent(): Intent {

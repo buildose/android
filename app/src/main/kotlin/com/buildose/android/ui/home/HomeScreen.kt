@@ -34,7 +34,9 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
@@ -257,6 +259,7 @@ internal fun HomeScreenContent(
         modifier = Modifier
           .fillMaxWidth()
           .navigationBarsPadding()
+          .verticalScroll(rememberScrollState())
           .padding(horizontal = 20.dp)
           .padding(bottom = 24.dp),
         verticalArrangement = Arrangement.spacedBy(18.dp),

@@ -1153,6 +1153,7 @@ private fun CatalogFilterSortSheet(
       modifier = Modifier
         .fillMaxWidth()
         .navigationBarsPadding()
+        .verticalScroll(rememberScrollState())
         .padding(horizontal = 20.dp)
         .padding(bottom = 24.dp),
       verticalArrangement = Arrangement.spacedBy(18.dp),
@@ -1202,7 +1203,6 @@ private fun CatalogFilterSortSheet(
           FlowRow(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
-            modifier = Modifier.verticalScroll(rememberScrollState()),
           ) {
             BuildoseFilterPillChip(
               label = "All Brands",

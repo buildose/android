@@ -17,6 +17,7 @@ build/
 # Local environment & signing secrets
 local.properties
 /local.properties
+keystore.properties
 *.jks
 *.keystore
 

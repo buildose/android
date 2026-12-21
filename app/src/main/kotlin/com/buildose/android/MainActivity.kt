@@ -4,11 +4,14 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.buildose.android.auth.AuthRepository
@@ -38,6 +41,13 @@ class MainActivity : ComponentActivity() {
   private fun MainScreenWrapper() {
     val authState by authRepository.authState.collectAsStateWithLifecycle()
     val isAuthenticated = authState == AuthRepository.AuthState.Authenticated
+
+    if (authState == AuthRepository.AuthState.Unknown) {
+      Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+        CircularProgressIndicator()
+      }
+      return
+    }
 
     MainNavigation(
       isAuthenticated = isAuthenticated,

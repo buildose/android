@@ -1,3 +1,27 @@
+import java.io.FileInputStream
+import java.util.Properties
+
+val keystorePropertiesFile = rootProject.file("keystore.properties")
+val keystoreProperties = Properties().apply {
+  if (keystorePropertiesFile.exists()) {
+    FileInputStream(keystorePropertiesFile).use { load(it) }
+  }
+}
+
+fun releaseSigningValue(envName: String, propName: String): String? =
+  providers.environmentVariable(envName).orNull ?: keystoreProperties.getProperty(propName)
+
+val releaseStoreFile = releaseSigningValue("BUILDOSE_KEYSTORE_PATH", "storeFile")
+val releaseStorePassword = releaseSigningValue("BUILDOSE_KEYSTORE_PASSWORD", "storePassword")
+val releaseKeyAlias = releaseSigningValue("BUILDOSE_KEY_ALIAS", "keyAlias")
+val releaseKeyPassword = releaseSigningValue("BUILDOSE_KEY_PASSWORD", "keyPassword")
+val hasReleaseKeystore = listOf(
+  releaseStoreFile,
+  releaseStorePassword,
+  releaseKeyAlias,
+  releaseKeyPassword,
+).all { !it.isNullOrBlank() }
+
 plugins {
   alias(libs.plugins.android.application)
   alias(libs.plugins.compose.compiler)
@@ -22,10 +46,22 @@ android {
     manifestPlaceholders["appAuthRedirectScheme"] = "com.buildose.android"
   }
 
+  signingConfigs {
+    if (hasReleaseKeystore) {
+      create("release") {
+        storeFile = file(releaseStoreFile!!)
+        storePassword = releaseStorePassword
+        keyAlias = releaseKeyAlias
+        keyPassword = releaseKeyPassword
+      }
+    }
+  }
+
   buildTypes {
     release {
       isMinifyEnabled = true
       isShrinkResources = true
+      signingConfig = signingConfigs.findByName("release")
       proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
     }
     debug {
