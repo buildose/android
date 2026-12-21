@@ -52,6 +52,9 @@ sealed interface HomeUiState {
     val recentSearches: List<String> = emptyList(),
     val isFilteringProducts: Boolean = false,
     val isRefreshing: Boolean = false,
+    val isLoadingMore: Boolean = false,
+    val hasNextPage: Boolean = false,
+    val endCursor: String? = null,
   ) : HomeUiState
 }
 
@@ -130,8 +133,14 @@ class HomeViewModel(
               products = result.data.products,
               totalProductCount = result.data.totalCount,
               isFilteringProducts = false,
+              isLoadingMore = false,
+              hasNextPage = result.data.hasNextPage,
+              endCursor = result.data.endCursor,
             )
-            is Result.Failure -> latest.copy(isFilteringProducts = false)
+            is Result.Failure -> latest.copy(
+              isFilteringProducts = false,
+              isLoadingMore = false,
+            )
           }
         }
     }
@@ -213,6 +222,43 @@ class HomeViewModel(
     emitFilterTrigger(updated)
   }
 
+  fun loadMoreProducts() {
+    val current = _uiState.value as? HomeUiState.Success ?: return
+    if (current.isLoadingMore || !current.hasNextPage) return
+    val cursor = current.endCursor ?: return
+
+    viewModelScope.launch {
+      _uiState.value = current.copy(isLoadingMore = true)
+      val result = catalogRepository.searchProducts(
+        categoryId = current.selectedSubcategoryId ?: current.selectedCategoryId,
+        brandId = current.selectedBrandId,
+        search = current.searchQuery,
+        sortBy = current.sortBy,
+        after = cursor,
+      )
+      val latest = _uiState.value as? HomeUiState.Success ?: return@launch
+      val sameQuery = latest.selectedCategoryId == current.selectedCategoryId &&
+        latest.selectedSubcategoryId == current.selectedSubcategoryId &&
+        latest.selectedBrandId == current.selectedBrandId &&
+        latest.searchQuery == current.searchQuery &&
+        latest.sortBy == current.sortBy
+      _uiState.value = when {
+        !sameQuery -> latest.copy(isLoadingMore = false)
+        result is Result.Success -> {
+          val merged = (latest.products + result.data.products).distinctBy { it.id }
+          latest.copy(
+            products = merged,
+            totalProductCount = merged.size,
+            hasNextPage = result.data.hasNextPage,
+            endCursor = result.data.endCursor,
+            isLoadingMore = false,
+          )
+        }
+        else -> latest.copy(isLoadingMore = false)
+      }
+    }
+  }
+
   fun resetDiscoveryFilters() {
     val current = _uiState.value as? HomeUiState.Success ?: return
     val updated = current.copy(
@@ -255,6 +301,8 @@ class HomeViewModel(
           savedProductIds = savedProductsRepository?.savedIds?.value ?: emptySet(),
           recentSearches = savedProductsRepository?.recentSearches?.value ?: emptyList(),
           isRefreshing = true,
+          hasNextPage = cachedProducts.hasNextPage,
+          endCursor = cachedProducts.endCursor,
         )
       } else if (showLoading || currentSuccess == null) {
         _uiState.value = HomeUiState.Loading
@@ -318,6 +366,8 @@ class HomeViewModel(
         recentSearches = savedProductsRepository?.recentSearches?.value ?: emptyList(),
         isFilteringProducts = false,
         isRefreshing = false,
+        hasNextPage = searchRes?.hasNextPage ?: false,
+        endCursor = searchRes?.endCursor,
       )
     }
   }

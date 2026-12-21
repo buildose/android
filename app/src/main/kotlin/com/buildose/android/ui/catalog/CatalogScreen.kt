@@ -57,6 +57,7 @@ import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material.icons.rounded.Verified
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.HorizontalDivider
@@ -116,6 +117,7 @@ import com.buildose.android.ui.components.BuildoseSwatchDot
 import com.buildose.android.ui.components.BuildoseTechSpecChip
 import com.buildose.android.ui.components.LocalAnimatedVisibilityScope
 import com.buildose.android.ui.components.LocalSharedTransitionScope
+import com.buildose.android.ui.components.LoadMoreOnScroll
 import com.buildose.android.ui.components.StatusTone
 import com.buildose.android.ui.theme.BuildoseBandInk
 import com.buildose.android.ui.theme.BuildoseBandMute
@@ -192,6 +194,7 @@ fun CatalogScreen(
     onQuickPinToBoq = { viewModel.quickPinToActiveProject(it) },
     onClearFeedback = { viewModel.clearFeedback() },
     onResetFilters = { viewModel.resetFilters() },
+    onLoadMore = { viewModel.loadMoreProducts() },
     contentBottomPadding = contentBottomPadding,
     modifier = modifier,
   )
@@ -219,6 +222,7 @@ internal fun CatalogScreenContent(
   onClearCompare: () -> Unit = {},
   onQuickPinToBoq: (ProductItem) -> Unit = {},
   onClearFeedback: () -> Unit = {},
+  onLoadMore: () -> Unit = {},
   contentBottomPadding: Dp = 0.dp,
 ) {
   val haptics = LocalHapticFeedback.current
@@ -528,8 +532,26 @@ internal fun CatalogScreenContent(
                     modifier = Modifier.padding(horizontal = 16.dp),
                   )
                 }
+                if (uiState.isLoadingMore) {
+                  item(key = "loading_more") {
+                    Box(
+                      modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(vertical = 16.dp),
+                      contentAlignment = Alignment.Center,
+                    ) {
+                      CircularProgressIndicator()
+                    }
+                  }
+                }
               }
             }
+
+            LoadMoreOnScroll(
+              listState = listState,
+              enabled = uiState.hasNextPage && !uiState.isLoadingMore && uiState.products.isNotEmpty(),
+              onLoadMore = onLoadMore,
+            )
           }
 
           AnimatedVisibility(

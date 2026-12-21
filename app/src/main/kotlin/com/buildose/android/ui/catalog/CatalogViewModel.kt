@@ -44,6 +44,9 @@ sealed interface CatalogUiState {
     val compareProductIds: List<String> = emptyList(),
     val activeProject: ProjectSummary? = null,
     val isRefreshingProducts: Boolean = false,
+    val isLoadingMore: Boolean = false,
+    val hasNextPage: Boolean = false,
+    val endCursor: String? = null,
     val productsError: String? = null,
     val actionFeedback: String? = null,
   ) : CatalogUiState
@@ -141,10 +144,14 @@ class CatalogViewModel(
               products = result.data.products,
               totalCount = result.data.totalCount,
               isRefreshingProducts = false,
+              isLoadingMore = false,
+              hasNextPage = result.data.hasNextPage,
+              endCursor = result.data.endCursor,
               productsError = null,
             )
             is Result.Failure -> latest.copy(
               isRefreshingProducts = false,
+              isLoadingMore = false,
               productsError = result.exception.message ?: "Failed to load products",
             )
           }
@@ -190,6 +197,8 @@ class CatalogViewModel(
           savedProductIds = savedProductsRepository?.savedIds?.value ?: emptySet(),
           recentSearches = savedProductsRepository?.recentSearches?.value ?: emptyList(),
           isRefreshingProducts = true,
+          hasNextPage = cachedSearch.hasNextPage,
+          endCursor = cachedSearch.endCursor,
         )
       } else {
         _uiState.value = CatalogUiState.Loading
@@ -226,6 +235,52 @@ class CatalogViewModel(
             recentSearches = savedProductsRepository?.recentSearches?.value ?: emptyList(),
             activeProject = activeProj,
             isRefreshingProducts = false,
+            hasNextPage = searchData?.hasNextPage ?: false,
+            endCursor = searchData?.endCursor,
+          )
+        }
+      }
+    }
+  }
+
+  fun loadMoreProducts() {
+    val current = _uiState.value as? CatalogUiState.Success ?: return
+    if (current.savedOnly || current.isLoadingMore || !current.hasNextPage) return
+    val cursor = current.endCursor ?: return
+
+    viewModelScope.launch {
+      _uiState.value = current.copy(isLoadingMore = true)
+      val result = catalogRepository.searchProducts(
+        categoryId = current.selectedSubcategoryId ?: current.selectedCategoryId,
+        brandId = current.selectedBrandId,
+        search = current.searchQuery,
+        sortBy = current.sortBy,
+        after = cursor,
+      )
+      val latest = _uiState.value as? CatalogUiState.Success ?: return@launch
+      val sameQuery = latest.selectedCategoryId == current.selectedCategoryId &&
+        latest.selectedSubcategoryId == current.selectedSubcategoryId &&
+        latest.selectedBrandId == current.selectedBrandId &&
+        latest.searchQuery == current.searchQuery &&
+        latest.sortBy == current.sortBy
+      _uiState.value = when {
+        !sameQuery -> latest.copy(isLoadingMore = false)
+        result is Result.Success -> {
+          val merged = (latest.products + result.data.products).distinctBy { it.id }
+          latest.copy(
+            products = merged,
+            totalCount = merged.size,
+            hasNextPage = result.data.hasNextPage,
+            endCursor = result.data.endCursor,
+            isLoadingMore = false,
+            productsError = null,
+          )
+        }
+        else -> {
+          val message = (result as? Result.Failure)?.exception?.message
+          latest.copy(
+            isLoadingMore = false,
+            productsError = message ?: "Failed to load more products",
           )
         }
       }

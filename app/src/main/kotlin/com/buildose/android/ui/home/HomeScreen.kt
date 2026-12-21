@@ -61,6 +61,7 @@ import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material.icons.rounded.Verified
 import androidx.compose.material3.Button
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -120,6 +121,7 @@ import com.buildose.android.ui.components.BuildoseTechSpecChip
 import com.buildose.android.ui.components.BuildoseWordmark
 import com.buildose.android.ui.components.LocalAnimatedVisibilityScope
 import com.buildose.android.ui.components.LocalSharedTransitionScope
+import com.buildose.android.ui.components.LoadMoreOnScroll
 import com.buildose.android.ui.components.StatusTone
 import com.buildose.android.ui.theme.BuildoseCharcoal
 import com.buildose.android.ui.theme.BuildoseTerracotta
@@ -189,6 +191,7 @@ fun HomeScreen(
     onOpenProject = onOpenProject,
     onOpenAccount = onOpenAccount,
     onSignInClick = onSignInClick,
+    onLoadMore = { viewModel.loadMoreProducts() },
     contentBottomPadding = contentBottomPadding,
     modifier = modifier,
   )
@@ -219,6 +222,7 @@ internal fun HomeScreenContent(
   onOpenProject: (String) -> Unit,
   onOpenAccount: () -> Unit,
   onSignInClick: () -> Unit,
+  onLoadMore: () -> Unit = {},
   modifier: Modifier = Modifier,
   listState: LazyListState = rememberLazyListState(),
   contentBottomPadding: Dp = 0.dp,
@@ -428,6 +432,12 @@ internal fun HomeScreenContent(
           uiState.sortBy != ProductSortOption.RELEVANCE
 
         val selectedRootCategory = uiState.categories.firstOrNull { it.id == uiState.selectedCategoryId }
+
+        LoadMoreOnScroll(
+          listState = listState,
+          enabled = uiState.hasNextPage && !uiState.isLoadingMore && uiState.products.isNotEmpty(),
+          onLoadMore = onLoadMore,
+        )
 
         PullToRefreshBox(
           isRefreshing = uiState.isRefreshing,
@@ -652,6 +662,18 @@ internal fun HomeScreenContent(
                   onClick = dropUnlessResumed { onOpenProduct(product.id) },
                   modifier = Modifier.padding(horizontal = 16.dp),
                 )
+              }
+              if (uiState.isLoadingMore) {
+                item(key = "loading_more") {
+                  Box(
+                    modifier = Modifier
+                      .fillMaxWidth()
+                      .padding(vertical = 16.dp),
+                    contentAlignment = Alignment.Center,
+                  ) {
+                    CircularProgressIndicator()
+                  }
+                }
               }
             }
 
