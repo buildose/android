@@ -56,6 +56,33 @@ class BuildoseNavigatorTest {
   }
 
   @Test
+  fun popCurrentSubRouteIfMatches_onlyPopsMatchingSubRoute() {
+    val navigator = createNavigator()
+
+    navigator.navigate(Catalog)
+    navigator.navigate(ProductDetail("prod_1"))
+
+    navigator.popCurrentSubRouteIfMatches(ProductDetail("other"))
+    assertEquals(ProductDetail("prod_1"), navigator.state.currentKey)
+
+    navigator.popCurrentSubRouteIfMatches(ProductDetail("prod_1"))
+    assertEquals(Catalog, navigator.state.currentKey)
+  }
+
+  @Test
+  fun navigate_keepsIndependentBackStacksPerTab() {
+    val navigator = createNavigator()
+
+    navigator.navigate(Catalog)
+    navigator.navigate(ProductDetail("prod_1"))
+    navigator.navigate(Projects)
+
+    assertEquals(Projects, navigator.state.currentKey)
+    navigator.navigate(Catalog)
+    assertEquals(ProductDetail("prod_1"), navigator.state.currentKey)
+  }
+
+  @Test
   fun resetTo_clearsSubRoutesAndSelectsTargetTab() {
     val navigator = createNavigator()
 

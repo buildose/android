@@ -6,6 +6,7 @@ import com.google.crypto.tink.KeysetHandle
 import com.google.crypto.tink.RegistryConfiguration
 import com.google.crypto.tink.aead.AeadConfig
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertThrows
 import org.junit.Test
 
 class TokenRepositoryEncryptionTest {
@@ -26,5 +27,21 @@ class TokenRepositoryEncryptionTest {
     val decoded = TokenPayloadCodec.decrypt(ciphertext, aead)
 
     assertEquals(original, decoded)
+  }
+
+  @Test
+  fun tokenPayloadCodec_rejectsTamperedCiphertext() {
+    AeadConfig.register()
+    val aead = KeysetHandle.generateNew(KeyTemplates.get("AES256_GCM"))
+      .getPrimitive(RegistryConfiguration.get(), Aead::class.java)
+    val ciphertext = TokenPayloadCodec.encrypt(
+      EncryptedAuthState(accessToken = "acc_123", refreshToken = "ref_456", expiresAtMillis = 1L),
+      aead,
+    )
+    ciphertext[0] = (ciphertext[0].toInt() xor 0xFF).toByte()
+
+    assertThrows(Exception::class.java) {
+      TokenPayloadCodec.decrypt(ciphertext, aead)
+    }
   }
 }
