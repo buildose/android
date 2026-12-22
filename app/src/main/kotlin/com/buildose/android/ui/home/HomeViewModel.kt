@@ -7,6 +7,7 @@ import com.buildose.android.data.AccountRepository
 import com.buildose.android.data.BrandSummary
 import com.buildose.android.data.CatalogCategory
 import com.buildose.android.data.CatalogRepository
+import com.buildose.android.data.IdeaBoard
 import com.buildose.android.data.OrderSummary
 import com.buildose.android.data.OrdersRepository
 import com.buildose.android.data.ProductDealerItem
@@ -14,6 +15,7 @@ import com.buildose.android.data.ProductItem
 import com.buildose.android.data.ProductSortOption
 import com.buildose.android.data.ProjectSummary
 import com.buildose.android.data.ProjectsRepository
+import com.buildose.android.data.RelatedFilterMode
 import com.buildose.android.data.Result
 import com.buildose.android.data.SavedProductsRepository
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -49,6 +51,10 @@ sealed interface HomeUiState {
     val selectedBrandId: String? = null,
     val sortBy: ProductSortOption = ProductSortOption.RELEVANCE,
     val savedProductIds: Set<String> = emptySet(),
+    val ideaBoards: List<IdeaBoard> = emptyList(),
+    val recentlyViewedIds: List<String> = emptyList(),
+    val personalizedSource: ProductItem? = null,
+    val personalizedProducts: List<ProductItem> = emptyList(),
     val recentSearches: List<String> = emptyList(),
     val isFilteringProducts: Boolean = false,
     val isRefreshing: Boolean = false,
@@ -103,6 +109,51 @@ class HomeViewModel(
       repo.recentSearches.collectLatest { recents ->
         val current = _uiState.value as? HomeUiState.Success ?: return@collectLatest
         _uiState.value = current.copy(recentSearches = recents)
+      }
+    }
+    viewModelScope.launch {
+      repo.ideaBoards.collectLatest { boards ->
+        val current = _uiState.value as? HomeUiState.Success ?: return@collectLatest
+        _uiState.value = current.copy(ideaBoards = boards)
+      }
+    }
+    viewModelScope.launch {
+      repo.recentlyViewedIds.collectLatest { viewed ->
+        val current = _uiState.value as? HomeUiState.Success ?: return@collectLatest
+        _uiState.value = current.copy(recentlyViewedIds = viewed)
+        if (viewed.isNotEmpty() && current.personalizedSource?.id != viewed.first()) {
+          loadPersonalizedRail(viewed.first())
+        }
+      }
+    }
+  }
+
+  private fun loadPersonalizedRail(seedProductId: String) {
+    viewModelScope.launch {
+      if (isAuthenticated) {
+        val forYouRes = catalogRepository.getForYou(first = 12)
+        if (forYouRes is Result.Success && forYouRes.data.products.isNotEmpty()) {
+          val latest = _uiState.value as? HomeUiState.Success ?: return@launch
+          val cached = catalogRepository.getCachedProduct(seedProductId)
+          _uiState.value = latest.copy(
+            personalizedSource = cached,
+            personalizedProducts = forYouRes.data.products,
+          )
+          return@launch
+        }
+      }
+      val cached = catalogRepository.getCachedProduct(seedProductId)
+      val source = cached ?: when (val res = catalogRepository.getProductDetail(seedProductId)) {
+        is Result.Success -> res.data
+        is Result.Failure -> return@launch
+      }
+      val related = catalogRepository.getRelatedProducts(source.id, RelatedFilterMode.SIMILAR, first = 12)
+      val latest = _uiState.value as? HomeUiState.Success ?: return@launch
+      if (related is Result.Success && related.data.products.isNotEmpty()) {
+        _uiState.value = latest.copy(
+          personalizedSource = source,
+          personalizedProducts = related.data.products,
+        )
       }
     }
   }
@@ -183,6 +234,18 @@ class HomeViewModel(
 
   fun toggleSaved(productId: String) {
     savedProductsRepository?.toggleSaved(productId, isAuthenticated)
+  }
+
+  fun toggleProductInBoard(boardId: String, productId: String) {
+    savedProductsRepository?.toggleProductInBoard(boardId, productId, isAuthenticated)
+  }
+
+  fun createBoardAndSave(name: String, productId: String) {
+    savedProductsRepository?.createBoard(
+      name = name,
+      initialProductId = productId,
+      isAuthenticated = isAuthenticated,
+    )
   }
 
   fun selectCategory(categoryId: String?) {
@@ -363,12 +426,21 @@ class HomeViewModel(
         selectedBrandId = currentSuccess?.selectedBrandId,
         sortBy = currentSuccess?.sortBy ?: ProductSortOption.RELEVANCE,
         savedProductIds = savedProductsRepository?.savedIds?.value ?: emptySet(),
+        ideaBoards = savedProductsRepository?.ideaBoards?.value.orEmpty(),
+        recentlyViewedIds = savedProductsRepository?.recentlyViewedIds?.value.orEmpty(),
+        personalizedSource = currentSuccess?.personalizedSource,
+        personalizedProducts = currentSuccess?.personalizedProducts.orEmpty(),
         recentSearches = savedProductsRepository?.recentSearches?.value ?: emptyList(),
         isFilteringProducts = false,
         isRefreshing = false,
         hasNextPage = searchRes?.hasNextPage ?: false,
         endCursor = searchRes?.endCursor,
       )
+      val seedId = savedProductsRepository?.recentlyViewedIds?.value?.firstOrNull()
+        ?: savedProductsRepository?.savedIds?.value?.firstOrNull()
+      if (seedId != null && currentSuccess?.personalizedSource?.id != seedId) {
+        loadPersonalizedRail(seedId)
+      }
     }
   }
 }

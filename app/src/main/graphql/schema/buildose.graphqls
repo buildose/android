@@ -15,6 +15,7 @@ input AcceptQuoteInput {
 ActiveStorage attachment
 """
 type ActiveStorageAttachment {
+  aspectRatio: Float
   byteSize: Int!
   contentType: String!
   createdAt: DateTime!
@@ -24,6 +25,68 @@ type ActiveStorageAttachment {
   thumbnailUrl: String
   url: String
   width: Int
+}
+
+type FacetBucket {
+  count: Int!
+  value: String!
+}
+
+type IdeaBoard {
+  coverImageUrl: String
+  createdAt: DateTime!
+  description: String
+  id: ID!
+  itemCount: Int!
+  name: String!
+  products: [Product!]!
+  projectId: ID
+  projectSpaceId: ID
+  updatedAt: DateTime!
+}
+
+type IdeaBoardPayload {
+  errors: [String!]!
+  ideaBoard: IdeaBoard
+  success: Boolean!
+}
+
+enum RelatedProductModeEnum {
+  BRAND
+  COMPLEMENTARY
+  SIMILAR
+}
+
+input AddProductToBoardInput {
+  boardId: ID!
+  clientMutationId: String
+  productId: ID!
+}
+
+input CreateIdeaBoardInput {
+  clientMutationId: String
+  description: String
+  name: String!
+  projectId: ID
+  projectSpaceId: ID
+}
+
+input DeleteIdeaBoardInput {
+  clientMutationId: String
+  id: ID!
+}
+
+input RemoveProductFromBoardInput {
+  boardId: ID!
+  clientMutationId: String
+  productId: ID!
+}
+
+input RenameIdeaBoardInput {
+  clientMutationId: String
+  description: String
+  id: ID!
+  name: String!
 }
 
 """
@@ -386,6 +449,11 @@ scalar JSON
 Root mutation type
 """
 type Mutation {
+  addProductToBoard(input: AddProductToBoardInput!): IdeaBoardPayload
+  createIdeaBoard(input: CreateIdeaBoardInput!): IdeaBoardPayload
+  deleteIdeaBoard(input: DeleteIdeaBoardInput!): IdeaBoardPayload
+  removeProductFromBoard(input: RemoveProductFromBoardInput!): IdeaBoardPayload
+  renameIdeaBoard(input: RenameIdeaBoardInput!): IdeaBoardPayload
   """
   Accept a quote response and create an award (and optionally an order)
   """
@@ -1135,9 +1203,29 @@ type Query {
   productsByIds(after: String, before: String, first: Int, ids: [ID!]!, last: Int): ProductConnection!
 
   """
+  Personalized discovery feed powered by saved boards and active project categories
+  """
+  forYou(after: String, before: String, first: Int, last: Int): ProductConnection!
+
+  """
+  Single moodboard / collection by ID
+  """
+  ideaBoard(id: ID!): IdeaBoard
+
+  """
+  Current user's moodboards / collections
+  """
+  ideaBoards(projectId: ID): [IdeaBoard!]!
+
+  """
   Products with pagination and filtering
   """
-  productsSearch(after: String, before: String, brandId: ID, categoryId: ID, featured: Boolean, first: Int, includeSubcategories: Boolean = true, last: Int, search: String, sortBy: ProductSortEnum = RELEVANCE, specFilters: [SpecFilterInput!]): ProductSearchResult!
+  productsSearch(after: String, before: String, brandId: ID, categoryId: ID, colorFamily: String, featured: Boolean, first: Int, includeSubcategories: Boolean = true, last: Int, search: String, sortBy: ProductSortEnum = RELEVANCE, specFilters: [SpecFilterInput!], swatchColors: [String!]): ProductSearchResult!
+
+  """
+  Products related to a given product
+  """
+  relatedProducts(after: String, before: String, first: Int, last: Int, mode: RelatedProductModeEnum = SIMILAR, productId: ID!): ProductConnection!
 
   """
   Single project by ID
@@ -1416,6 +1504,7 @@ Specification attribute definition
 type SpecAttribute {
   createdAt: DateTime!
   dataType: String!
+  facetBuckets: [FacetBucket!]!
   id: ID!
   isFilterable: Boolean!
   key: String!
@@ -1425,6 +1514,7 @@ type SpecAttribute {
   specFamily: SpecFamily!
   unit: String
   updatedAt: DateTime!
+  values: [String!]!
 }
 
 """

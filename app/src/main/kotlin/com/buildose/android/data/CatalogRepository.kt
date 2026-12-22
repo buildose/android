@@ -2,18 +2,33 @@ package com.buildose.android.data
 
 import com.apollographql.apollo.ApolloClient
 import com.apollographql.apollo.api.Optional
+import com.buildose.android.graphql.AddProductToBoardMutation
 import com.buildose.android.graphql.AddProjectSkuMutation
+import com.buildose.android.graphql.CreateIdeaBoardMutation
+import com.buildose.android.graphql.DeleteIdeaBoardMutation
+import com.buildose.android.graphql.GetBrandDetailQuery
+import com.buildose.android.graphql.GetCatalogFacetsQuery
 import com.buildose.android.graphql.GetCatalogFiltersQuery
 import com.buildose.android.graphql.GetFavoriteProductsQuery
+import com.buildose.android.graphql.GetForYouQuery
+import com.buildose.android.graphql.GetIdeaBoardsQuery
 import com.buildose.android.graphql.GetProductDetailQuery
 import com.buildose.android.graphql.GetProductsByIdsQuery
 import com.buildose.android.graphql.GetProductsQuery
 import com.buildose.android.graphql.GetProductsSearchQuery
+import com.buildose.android.graphql.GetRelatedProductsQuery
+import com.buildose.android.graphql.RemoveProductFromBoardMutation
 import com.buildose.android.graphql.ToggleFavoriteProductMutation
+import com.buildose.android.graphql.type.AddProductToBoardInput
 import com.buildose.android.graphql.type.AddProjectSkuInput
 import com.buildose.android.graphql.type.BrandStatusEnum
+import com.buildose.android.graphql.type.CreateIdeaBoardInput
 import com.buildose.android.graphql.type.DealerStatusEnum
+import com.buildose.android.graphql.type.DeleteIdeaBoardInput
 import com.buildose.android.graphql.type.ProductSortEnum
+import com.buildose.android.graphql.type.RelatedProductModeEnum
+import com.buildose.android.graphql.type.RemoveProductFromBoardInput
+import com.buildose.android.graphql.type.SpecFilterInput
 import com.buildose.android.graphql.type.ToggleFavoriteProductInput
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -43,6 +58,7 @@ private data class SearchCacheKey(
   val brandId: String?,
   val search: String?,
   val sortBy: ProductSortOption,
+  val specFilters: Map<String, List<String>>,
   val after: String?,
 )
 
@@ -58,11 +74,68 @@ class CatalogRepository(
 
   fun getCachedProduct(productId: String): ProductItem? = productSummaryCache[productId]
 
+  fun getCachedBrandSummary(brandId: String): BrandSummary? =
+    cachedFilters?.brands?.firstOrNull { it.id == brandId }
+
+  suspend fun getBrandDetail(
+    brandId: String,
+    first: Int = 30,
+    after: String? = null,
+  ): Result<BrandDetailData> {
+    return try {
+      val response = apolloClient.query(
+        GetBrandDetailQuery(
+          id = brandId,
+          first = Optional.present(first),
+          after = Optional.presentIfNotNull(after),
+        ),
+      ).execute()
+      if (response.hasErrors()) {
+        Result.Failure(Exception(response.errors?.firstOrNull()?.message ?: "GraphQL error"))
+      } else {
+        val brand = response.data?.brand
+          ?: return Result.Failure(Exception("Brand not found"))
+        val items = withContext(Dispatchers.Default) {
+          brand.products.nodes.map { it.toProductItem() }
+        }
+        items.forEach { productSummaryCache[it.id] = it }
+        Result.Success(
+          BrandDetailData(
+            id = brand.id,
+            name = brand.name,
+            slug = brand.slug,
+            description = brand.description?.takeIf { it.isNotBlank() },
+            isVerified = brand.status == BrandStatusEnum.APPROVED,
+            logoUrl = brand.logoUrl?.takeIf { it.isNotBlank() },
+            coverImageUrl = brand.coverImageUrl?.takeIf { it.isNotBlank() },
+            website = brand.website?.takeIf { it.isNotBlank() },
+            dealers = brand.dealers
+              .filter { it.status == DealerStatusEnum.APPROVED }
+              .map { d ->
+                ProductDealerItem(
+                  id = d.id,
+                  name = d.name,
+                  city = d.city.orEmpty(),
+                  state = d.state.orEmpty(),
+                )
+              },
+            products = items,
+            hasNextPage = brand.products.pageInfo.hasNextPage,
+            endCursor = brand.products.pageInfo.endCursor,
+          ),
+        )
+      }
+    } catch (e: Exception) {
+      Result.Failure(e)
+    }
+  }
+
   fun getCachedSearch(
     categoryId: String? = null,
     brandId: String? = null,
     search: String? = null,
     sortBy: ProductSortOption = ProductSortOption.RELEVANCE,
+    specFilters: Map<String, List<String>> = emptyMap(),
     after: String? = null,
   ): CatalogSearchResult? {
     val key = SearchCacheKey(
@@ -70,6 +143,7 @@ class CatalogRepository(
       brandId = brandId,
       search = search?.trim()?.takeIf { it.isNotBlank() },
       sortBy = sortBy,
+      specFilters = specFilters.filterValues { it.isNotEmpty() },
       after = after,
     )
     return searchCache[key]
@@ -138,16 +212,58 @@ class CatalogRepository(
     }
   }
 
+  suspend fun getCatalogFacets(
+    categoryId: String? = null,
+    brandId: String? = null,
+    search: String? = null,
+  ): Result<List<CatalogFacet>> {
+    return try {
+      val response = apolloClient.query(
+        GetCatalogFacetsQuery(
+          categoryId = Optional.presentIfNotNull(categoryId),
+          brandId = Optional.presentIfNotNull(brandId),
+          search = Optional.presentIfNotNull(search?.trim()?.takeIf { it.isNotBlank() }),
+        ),
+      ).execute()
+      if (response.hasErrors()) {
+        Result.Failure(Exception(response.errors?.firstOrNull()?.message ?: "GraphQL error"))
+      } else {
+        val facets = response.data?.catalogFacets
+          ?.filter { it.isFilterable }
+          ?.mapNotNull { attr ->
+            val values = attr.values.filter { it.isNotBlank() }
+            if (values.isEmpty()) return@mapNotNull null
+            CatalogFacet(
+              key = attr.key,
+              label = attr.label?.takeIf { it.isNotBlank() } ?: attr.name,
+              unit = attr.unit,
+              isFilterable = attr.isFilterable,
+              values = values,
+            )
+          }
+          ?: emptyList()
+        Result.Success(facets)
+      }
+    } catch (e: Exception) {
+      Result.Failure(e)
+    }
+  }
+
   suspend fun searchProducts(
     categoryId: String? = null,
     brandId: String? = null,
     search: String? = null,
     sortBy: ProductSortOption = ProductSortOption.RELEVANCE,
+    specFilters: Map<String, List<String>> = emptyMap(),
     featuredOnly: Boolean = false,
     first: Int = 30,
     after: String? = null,
   ): Result<CatalogSearchResult> {
     val cleanSearch = search?.trim()?.takeIf { it.isNotBlank() }
+    val normalizedSpecs = specFilters.filterValues { it.isNotEmpty() }
+    val gqlSpecFilters = normalizedSpecs.entries.map { (slug, values) ->
+      SpecFilterInput(attributeSlug = slug, values = values)
+    }.takeIf { it.isNotEmpty() }
     val gqlSort = when (sortBy) {
       ProductSortOption.RELEVANCE -> ProductSortEnum.RELEVANCE
       ProductSortOption.FEATURED -> ProductSortEnum.FEATURED
@@ -162,6 +278,7 @@ class CatalogRepository(
         search = Optional.presentIfNotNull(cleanSearch),
         featured = Optional.presentIfNotNull(if (featuredOnly) true else null),
         sortBy = Optional.present(gqlSort),
+        specFilters = Optional.presentIfNotNull(gqlSpecFilters),
         first = Optional.present(first),
         after = Optional.presentIfNotNull(after),
       )
@@ -181,9 +298,223 @@ class CatalogRepository(
           endCursor = conn?.pageInfo?.endCursor,
         )
         if (!featuredOnly) {
-          searchCache[SearchCacheKey(categoryId, brandId, cleanSearch, sortBy, after)] = result
+          searchCache[SearchCacheKey(categoryId, brandId, cleanSearch, sortBy, normalizedSpecs, after)] = result
         }
         Result.Success(result)
+      }
+    } catch (e: Exception) {
+      Result.Failure(e)
+    }
+  }
+
+  /**
+   * Server-side related product discovery via `relatedProducts(productId, mode)`.
+   */
+  suspend fun getRelatedProducts(
+    productId: String,
+    mode: RelatedFilterMode = RelatedFilterMode.SIMILAR,
+    first: Int = 20,
+    after: String? = null,
+  ): Result<CatalogSearchResult> {
+    val gqlMode = when (mode) {
+      RelatedFilterMode.SIMILAR -> RelatedProductModeEnum.SIMILAR
+      RelatedFilterMode.COMPLEMENTARY -> RelatedProductModeEnum.COMPLEMENTARY
+      RelatedFilterMode.BRAND -> RelatedProductModeEnum.BRAND
+    }
+    return try {
+      val response = apolloClient.query(
+        GetRelatedProductsQuery(
+          productId = productId,
+          mode = Optional.present(gqlMode),
+          first = Optional.present(first),
+          after = Optional.presentIfNotNull(after),
+        ),
+      ).execute()
+      if (response.hasErrors()) {
+        Result.Failure(Exception(response.errors?.firstOrNull()?.message ?: "GraphQL error"))
+      } else {
+        val conn = response.data?.relatedProducts
+        val items = withContext(Dispatchers.Default) {
+          conn?.nodes?.map { it.toProductItem() } ?: emptyList()
+        }
+        items.forEach { productSummaryCache[it.id] = it }
+        Result.Success(
+          CatalogSearchResult(
+            products = items,
+            totalCount = items.size,
+            hasNextPage = conn?.pageInfo?.hasNextPage ?: false,
+            endCursor = conn?.pageInfo?.endCursor,
+          ),
+        )
+      }
+    } catch (e: Exception) {
+      Result.Failure(e)
+    }
+  }
+
+  /**
+   * Personalized discovery feed powered by saved boards and active project categories.
+   */
+  suspend fun getForYou(first: Int = 16, after: String? = null): Result<CatalogSearchResult> {
+    return try {
+      val response = apolloClient.query(
+        GetForYouQuery(
+          first = Optional.present(first),
+          after = Optional.presentIfNotNull(after),
+        ),
+      ).execute()
+      if (response.hasErrors()) {
+        Result.Failure(Exception(response.errors?.firstOrNull()?.message ?: "GraphQL error"))
+      } else {
+        val conn = response.data?.forYou
+        val items = withContext(Dispatchers.Default) {
+          conn?.nodes?.map { it.toProductItem() } ?: emptyList()
+        }
+        items.forEach { productSummaryCache[it.id] = it }
+        Result.Success(
+          CatalogSearchResult(
+            products = items,
+            totalCount = items.size,
+            hasNextPage = conn?.pageInfo?.hasNextPage ?: false,
+            endCursor = conn?.pageInfo?.endCursor,
+          ),
+        )
+      }
+    } catch (e: Exception) {
+      Result.Failure(e)
+    }
+  }
+
+  suspend fun getIdeaBoards(projectId: String? = null): Result<List<IdeaBoard>> {
+    return try {
+      val response = apolloClient.query(
+        GetIdeaBoardsQuery(projectId = Optional.presentIfNotNull(projectId)),
+      ).execute()
+      if (response.hasErrors()) {
+        Result.Failure(Exception(response.errors?.firstOrNull()?.message ?: "GraphQL error"))
+      } else {
+        val boards = response.data?.ideaBoards?.map { b ->
+          IdeaBoard(
+            id = b.id,
+            name = b.name,
+            productIds = b.products.map { it.id },
+            projectId = b.projectId,
+          )
+        } ?: emptyList()
+        Result.Success(boards)
+      }
+    } catch (e: Exception) {
+      Result.Failure(e)
+    }
+  }
+
+  suspend fun createIdeaBoard(name: String, projectId: String? = null): Result<IdeaBoard> {
+    return try {
+      val response = apolloClient.mutation(
+        CreateIdeaBoardMutation(
+          input = CreateIdeaBoardInput(
+            name = name,
+            projectId = Optional.presentIfNotNull(projectId),
+          ),
+        ),
+      ).execute()
+      if (response.hasErrors()) {
+        Result.Failure(Exception(response.errors?.firstOrNull()?.message ?: "GraphQL error"))
+      } else {
+        val payload = response.data?.createIdeaBoard
+        val errors = payload?.errors.orEmpty()
+        val board = payload?.ideaBoard
+        if (errors.isNotEmpty() || board == null) {
+          Result.Failure(Exception(errors.joinToString(", ").ifBlank { "Unable to create board" }))
+        } else {
+          Result.Success(
+            IdeaBoard(
+              id = board.id,
+              name = board.name,
+              productIds = board.products.map { it.id },
+              projectId = board.projectId,
+            ),
+          )
+        }
+      }
+    } catch (e: Exception) {
+      Result.Failure(e)
+    }
+  }
+
+  suspend fun addProductToBoard(boardId: String, productId: String): Result<IdeaBoard> {
+    return try {
+      val response = apolloClient.mutation(
+        AddProductToBoardMutation(
+          input = AddProductToBoardInput(boardId = boardId, productId = productId),
+        ),
+      ).execute()
+      if (response.hasErrors()) {
+        Result.Failure(Exception(response.errors?.firstOrNull()?.message ?: "GraphQL error"))
+      } else {
+        val payload = response.data?.addProductToBoard
+        val errors = payload?.errors.orEmpty()
+        val board = payload?.ideaBoard
+        if (errors.isNotEmpty() || board == null) {
+          Result.Failure(Exception(errors.joinToString(", ").ifBlank { "Unable to update board" }))
+        } else {
+          Result.Success(
+            IdeaBoard(
+              id = board.id,
+              name = board.name,
+              productIds = board.products.map { it.id },
+              projectId = board.projectId,
+            ),
+          )
+        }
+      }
+    } catch (e: Exception) {
+      Result.Failure(e)
+    }
+  }
+
+  suspend fun removeProductFromBoard(boardId: String, productId: String): Result<IdeaBoard> {
+    return try {
+      val response = apolloClient.mutation(
+        RemoveProductFromBoardMutation(
+          input = RemoveProductFromBoardInput(boardId = boardId, productId = productId),
+        ),
+      ).execute()
+      if (response.hasErrors()) {
+        Result.Failure(Exception(response.errors?.firstOrNull()?.message ?: "GraphQL error"))
+      } else {
+        val payload = response.data?.removeProductFromBoard
+        val errors = payload?.errors.orEmpty()
+        val board = payload?.ideaBoard
+        if (errors.isNotEmpty() || board == null) {
+          Result.Failure(Exception(errors.joinToString(", ").ifBlank { "Unable to update board" }))
+        } else {
+          Result.Success(
+            IdeaBoard(
+              id = board.id,
+              name = board.name,
+              productIds = board.products.map { it.id },
+              projectId = board.projectId,
+            ),
+          )
+        }
+      }
+    } catch (e: Exception) {
+      Result.Failure(e)
+    }
+  }
+
+  suspend fun deleteIdeaBoard(boardId: String): Result<Unit> {
+    return try {
+      val response = apolloClient.mutation(
+        DeleteIdeaBoardMutation(input = DeleteIdeaBoardInput(id = boardId)),
+      ).execute()
+      if (response.hasErrors()) {
+        Result.Failure(Exception(response.errors?.firstOrNull()?.message ?: "GraphQL error"))
+      } else {
+        val errors = response.data?.deleteIdeaBoard?.errors.orEmpty()
+        if (errors.isNotEmpty()) Result.Failure(Exception(errors.joinToString(", ")))
+        else Result.Success(Unit)
       }
     } catch (e: Exception) {
       Result.Failure(e)
@@ -347,12 +678,159 @@ class CatalogRepository(
   }
 }
 
+private fun GetRelatedProductsQuery.Node.toProductItem(): ProductItem {
+  val primaryCategory = categories.firstOrNull()
+  val skuOptions = skus.map { sku ->
+    ProductSkuOption(
+      id = sku.id,
+      skuCode = sku.skuCode,
+      name = sku.skuCode,
+      variantLabel = sku.skuCode,
+      pricePerUnit = formatSkuPrice(sku.effectivePrice, sku.basePrice, sku.currency),
+      unit = sku.unitOfMeasure,
+      isAvailable = sku.available,
+      swatchColorHex = sku.swatchColorHex,
+    )
+  }
+  val primarySku = skuOptions.firstOrNull()
+  val thumbs = images.mapNotNull { it.thumbnailUrl?.takeIf { u -> u.isNotBlank() } }
+  return ProductItem(
+    id = id,
+    slug = slug,
+    name = name,
+    brandId = brand.id,
+    brandName = brand.name,
+    categoryId = primaryCategory?.id,
+    categoryName = primaryCategory?.name ?: "Materials",
+    shortDescription = shortDescription?.takeIf { it.isNotBlank() }
+      ?: tagline?.takeIf { it.isNotBlank() }
+      ?: description?.takeIf { it.isNotBlank() }
+      ?: brand.name,
+    startingPrice = primarySku?.pricePerUnit ?: "Quote on request",
+    unit = primarySku?.unit ?: "unit",
+    isAvailable = isAvailable,
+    isFeatured = skuOptions.size > 1,
+    skus = skuOptions,
+    specifications = specifications.take(4).map { spec ->
+      ProductSpecItem(
+        name = spec.specAttribute.label?.takeIf { it.isNotBlank() } ?: spec.specAttribute.name,
+        value = spec.value,
+        unit = spec.unit,
+        key = spec.specAttribute.key,
+      )
+    },
+    imageUrls = thumbs,
+    thumbnailUrls = thumbs,
+    primaryAspectRatio = images.firstOrNull()?.aspectRatio?.toFloat(),
+    isFavorited = isFavorited,
+    tagline = tagline,
+  )
+}
+
+private fun GetForYouQuery.Node.toProductItem(): ProductItem {
+  val primaryCategory = categories.firstOrNull()
+  val skuOptions = skus.map { sku ->
+    ProductSkuOption(
+      id = sku.id,
+      skuCode = sku.skuCode,
+      name = sku.skuCode,
+      variantLabel = sku.skuCode,
+      pricePerUnit = formatSkuPrice(sku.effectivePrice, sku.basePrice, sku.currency),
+      unit = sku.unitOfMeasure,
+      isAvailable = sku.available,
+      swatchColorHex = sku.swatchColorHex,
+    )
+  }
+  val primarySku = skuOptions.firstOrNull()
+  val thumbs = images.mapNotNull { it.thumbnailUrl?.takeIf { u -> u.isNotBlank() } }
+  return ProductItem(
+    id = id,
+    slug = slug,
+    name = name,
+    brandId = brand.id,
+    brandName = brand.name,
+    categoryId = primaryCategory?.id,
+    categoryName = primaryCategory?.name ?: "Materials",
+    shortDescription = shortDescription?.takeIf { it.isNotBlank() }
+      ?: tagline?.takeIf { it.isNotBlank() }
+      ?: description?.takeIf { it.isNotBlank() }
+      ?: brand.name,
+    startingPrice = primarySku?.pricePerUnit ?: "Quote on request",
+    unit = primarySku?.unit ?: "unit",
+    isAvailable = isAvailable,
+    isFeatured = skuOptions.size > 1,
+    skus = skuOptions,
+    specifications = specifications.take(4).map { spec ->
+      ProductSpecItem(
+        name = spec.specAttribute.label?.takeIf { it.isNotBlank() } ?: spec.specAttribute.name,
+        value = spec.value,
+        unit = spec.unit,
+        key = spec.specAttribute.key,
+      )
+    },
+    imageUrls = thumbs,
+    thumbnailUrls = thumbs,
+    primaryAspectRatio = images.firstOrNull()?.aspectRatio?.toFloat(),
+    isFavorited = isFavorited,
+    tagline = tagline,
+  )
+}
+
 private fun formatSkuPrice(effectivePrice: String?, basePrice: String?, currency: String = "INR"): String {
   val raw = effectivePrice?.toDoubleOrNull()?.takeIf { it > 0.0 }
     ?: basePrice?.toDoubleOrNull()?.takeIf { it > 0.0 }
     ?: return "Quote on request"
   val clean = if (raw % 1.0 == 0.0) raw.toLong().toString() else raw.toString()
   return formatCurrencyAmount(currency, clean)
+}
+
+private fun GetBrandDetailQuery.Node.toProductItem(): ProductItem {
+  val primaryCategory = categories.firstOrNull()
+  val skuOptions = skus.map { sku ->
+    ProductSkuOption(
+      id = sku.id,
+      skuCode = sku.skuCode,
+      name = sku.skuCode,
+      variantLabel = sku.skuCode,
+      pricePerUnit = formatSkuPrice(sku.effectivePrice, sku.basePrice, sku.currency),
+      unit = sku.unitOfMeasure,
+      isAvailable = sku.available,
+      swatchColorHex = sku.swatchColorHex,
+    )
+  }
+  val primarySku = skuOptions.firstOrNull()
+  val thumbs = images.mapNotNull { it.thumbnailUrl?.takeIf { u -> u.isNotBlank() } }
+  return ProductItem(
+    id = id,
+    slug = slug,
+    name = name,
+    brandId = brand.id,
+    brandName = brand.name,
+    categoryId = primaryCategory?.id,
+    categoryName = primaryCategory?.name ?: "Materials",
+    shortDescription = shortDescription?.takeIf { it.isNotBlank() }
+      ?: tagline?.takeIf { it.isNotBlank() }
+      ?: description?.takeIf { it.isNotBlank() }
+      ?: brand.name,
+    startingPrice = primarySku?.pricePerUnit ?: "Quote on request",
+    unit = primarySku?.unit ?: "unit",
+    isAvailable = isAvailable,
+    isFeatured = skuOptions.size > 1,
+    skus = skuOptions,
+    specifications = specifications.take(4).map { spec ->
+      ProductSpecItem(
+        name = spec.specAttribute.label?.takeIf { it.isNotBlank() } ?: spec.specAttribute.name,
+        value = spec.value,
+        unit = spec.unit,
+        key = spec.specAttribute.key,
+      )
+    },
+    imageUrls = thumbs,
+    thumbnailUrls = thumbs,
+    primaryAspectRatio = images.firstOrNull()?.aspectRatio?.toFloat(),
+    isFavorited = isFavorited,
+    tagline = tagline,
+  )
 }
 
 private fun GetProductsQuery.Node.toProductItem(): ProductItem {
@@ -372,7 +850,9 @@ private fun GetProductsQuery.Node.toProductItem(): ProductItem {
   val primarySku = skuOptions.firstOrNull()
   return ProductItem(
     id = id,
+    slug = slug,
     name = name,
+    brandId = brand.id,
     brandName = brand.name,
     categoryId = primaryCategory?.id,
     categoryName = primaryCategory?.name ?: "Materials",
@@ -390,9 +870,12 @@ private fun GetProductsQuery.Node.toProductItem(): ProductItem {
         name = spec.specAttribute.label?.takeIf { it.isNotBlank() } ?: spec.specAttribute.name,
         value = spec.value,
         unit = spec.unit,
+        key = spec.specAttribute.key,
       )
     },
     imageUrls = images.mapNotNull { it.thumbnailUrl?.takeIf { u -> u.isNotBlank() } },
+    thumbnailUrls = images.mapNotNull { it.thumbnailUrl?.takeIf { u -> u.isNotBlank() } },
+    primaryAspectRatio = images.firstOrNull()?.aspectRatio?.toFloat(),
     isFavorited = isFavorited,
     tagline = tagline,
   )
@@ -415,7 +898,9 @@ private fun GetProductsSearchQuery.Node.toProductItem(): ProductItem {
   val primarySku = skuOptions.firstOrNull()
   return ProductItem(
     id = id,
+    slug = slug,
     name = name,
+    brandId = brand.id,
     brandName = brand.name,
     categoryId = primaryCategory?.id,
     categoryName = primaryCategory?.name ?: "Materials",
@@ -433,9 +918,12 @@ private fun GetProductsSearchQuery.Node.toProductItem(): ProductItem {
         name = spec.specAttribute.label?.takeIf { it.isNotBlank() } ?: spec.specAttribute.name,
         value = spec.value,
         unit = spec.unit,
+        key = spec.specAttribute.key,
       )
     },
     imageUrls = images.mapNotNull { it.thumbnailUrl?.takeIf { u -> u.isNotBlank() } },
+    thumbnailUrls = images.mapNotNull { it.thumbnailUrl?.takeIf { u -> u.isNotBlank() } },
+    primaryAspectRatio = images.firstOrNull()?.aspectRatio?.toFloat(),
     isFavorited = isFavorited,
     tagline = tagline,
   )
@@ -458,7 +946,9 @@ private fun GetProductsByIdsQuery.Node.toProductItem(): ProductItem {
   val primarySku = skuOptions.firstOrNull()
   return ProductItem(
     id = id,
+    slug = slug,
     name = name,
+    brandId = brand.id,
     brandName = brand.name,
     categoryId = primaryCategory?.id,
     categoryName = primaryCategory?.name ?: "Materials",
@@ -476,9 +966,12 @@ private fun GetProductsByIdsQuery.Node.toProductItem(): ProductItem {
         name = spec.specAttribute.label?.takeIf { it.isNotBlank() } ?: spec.specAttribute.name,
         value = spec.value,
         unit = spec.unit,
+        key = spec.specAttribute.key,
       )
     },
     imageUrls = images.mapNotNull { it.thumbnailUrl?.takeIf { u -> u.isNotBlank() } },
+    thumbnailUrls = images.mapNotNull { it.thumbnailUrl?.takeIf { u -> u.isNotBlank() } },
+    primaryAspectRatio = images.firstOrNull()?.aspectRatio?.toFloat(),
     isFavorited = isFavorited,
     tagline = tagline,
   )
@@ -558,12 +1051,17 @@ private fun GetProductDetailQuery.Product.toProductItem(): ProductItem {
     )
   }
   val primarySku = skuOptions.firstOrNull()
+  val productThumbnails = images
+    .mapNotNull { it.thumbnailUrl?.takeIf { u -> u.isNotBlank() } }
+    .distinct()
   val productImages = images
     .mapNotNull { it.url?.takeIf { u -> u.isNotBlank() } ?: it.thumbnailUrl?.takeIf { u -> u.isNotBlank() } }
     .distinct()
   return ProductItem(
     id = id,
+    slug = slug,
     name = name,
+    brandId = brand.id,
     brandName = brand.name,
     categoryId = primaryCategory?.id,
     categoryName = primaryCategory?.name ?: "Materials",
@@ -593,6 +1091,8 @@ private fun GetProductDetailQuery.Product.toProductItem(): ProductItem {
       )
     },
     imageUrls = productImages,
+    thumbnailUrls = productThumbnails,
+    primaryAspectRatio = images.firstOrNull()?.aspectRatio?.toFloat(),
     documents = documents.mapNotNull { doc ->
       val url = doc.url ?: return@mapNotNull null
       ProductAttachment(

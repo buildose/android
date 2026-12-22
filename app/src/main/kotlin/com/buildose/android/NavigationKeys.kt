@@ -15,5 +15,6 @@ import kotlinx.serialization.Serializable
 @Serializable data object Account : NavKey
 @Serializable data class ProjectDetail(val projectId: String) : NavKey
 @Serializable data class ProductDetail(val productId: String) : NavKey
+@Serializable data class BrandDetail(val brandId: String) : NavKey
 @Serializable data class RfqDetail(val rfqId: String) : NavKey
 @Serializable data class OrderDetail(val orderId: String) : NavKey

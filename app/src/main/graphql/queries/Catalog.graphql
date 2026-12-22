@@ -61,6 +61,7 @@ query GetProducts($categoryId: ID, $brandId: ID, $search: String, $first: Int = 
         id
         name
         thumbnailUrl
+        aspectRatio
       }
       specifications {
         id
@@ -87,12 +88,212 @@ query GetProducts($categoryId: ID, $brandId: ID, $search: String, $first: Int = 
   }
 }
 
+query GetCatalogFacets($categoryId: ID, $brandId: ID, $search: String) {
+  catalogFacets(categoryId: $categoryId, brandId: $brandId, search: $search) {
+    id
+    key
+    name
+    label
+    unit
+    isFilterable
+    dataType
+    values
+    facetBuckets {
+      value
+      count
+    }
+  }
+}
+
+query GetRelatedProducts(
+  $productId: ID!
+  $mode: RelatedProductModeEnum = SIMILAR
+  $first: Int = 20
+  $after: String
+) {
+  relatedProducts(productId: $productId, mode: $mode, first: $first, after: $after) {
+    pageInfo {
+      hasNextPage
+      endCursor
+    }
+    nodes {
+      id
+      name
+      slug
+      description
+      shortDescription
+      tagline
+      isAvailable
+      isFavorited
+      brand {
+        id
+        name
+      }
+      categories {
+        id
+        name
+        slug
+      }
+      images {
+        id
+        name
+        thumbnailUrl
+        aspectRatio
+      }
+      specifications {
+        id
+        value
+        unit
+        specAttribute {
+          id
+          name
+          label
+          key
+        }
+      }
+      skus {
+        id
+        skuCode
+        unitOfMeasure
+        basePrice
+        effectivePrice
+        currency
+        available
+        swatchColorHex
+      }
+    }
+  }
+}
+
+query GetForYou($first: Int = 20, $after: String) {
+  forYou(first: $first, after: $after) {
+    pageInfo {
+      hasNextPage
+      endCursor
+    }
+    nodes {
+      id
+      name
+      slug
+      description
+      shortDescription
+      tagline
+      isAvailable
+      isFavorited
+      brand {
+        id
+        name
+      }
+      categories {
+        id
+        name
+        slug
+      }
+      images {
+        id
+        name
+        thumbnailUrl
+        aspectRatio
+      }
+      specifications {
+        id
+        value
+        unit
+        specAttribute {
+          id
+          name
+          label
+          key
+        }
+      }
+      skus {
+        id
+        skuCode
+        unitOfMeasure
+        basePrice
+        effectivePrice
+        currency
+        available
+        swatchColorHex
+      }
+    }
+  }
+}
+
+query GetIdeaBoards($projectId: ID) {
+  ideaBoards(projectId: $projectId) {
+    id
+    name
+    description
+    projectId
+    projectSpaceId
+    itemCount
+    coverImageUrl
+    products {
+      id
+    }
+  }
+}
+
+mutation CreateIdeaBoard($input: CreateIdeaBoardInput!) {
+  createIdeaBoard(input: $input) {
+    ideaBoard {
+      id
+      name
+      projectId
+      products {
+        id
+      }
+    }
+    success
+    errors
+  }
+}
+
+mutation AddProductToBoard($input: AddProductToBoardInput!) {
+  addProductToBoard(input: $input) {
+    ideaBoard {
+      id
+      name
+      projectId
+      products {
+        id
+      }
+    }
+    success
+    errors
+  }
+}
+
+mutation RemoveProductFromBoard($input: RemoveProductFromBoardInput!) {
+  removeProductFromBoard(input: $input) {
+    ideaBoard {
+      id
+      name
+      projectId
+      products {
+        id
+      }
+    }
+    success
+    errors
+  }
+}
+
+mutation DeleteIdeaBoard($input: DeleteIdeaBoardInput!) {
+  deleteIdeaBoard(input: $input) {
+    success
+    errors
+  }
+}
+
 query GetProductsSearch(
   $categoryId: ID
   $brandId: ID
   $search: String
   $featured: Boolean
   $sortBy: ProductSortEnum = RELEVANCE
+  $specFilters: [SpecFilterInput!]
   $first: Int = 30
   $after: String
 ) {
@@ -103,6 +304,7 @@ query GetProductsSearch(
     featured: $featured
     includeSubcategories: true
     sortBy: $sortBy
+    specFilters: $specFilters
     first: $first
     after: $after
   ) {
@@ -132,6 +334,7 @@ query GetProductsSearch(
         id
         name
         thumbnailUrl
+        aspectRatio
       }
       specifications {
         id
@@ -153,6 +356,78 @@ query GetProductsSearch(
         currency
         available
         swatchColorHex
+      }
+    }
+  }
+}
+
+query GetBrandDetail($id: ID!, $first: Int = 30, $after: String) {
+  brand(id: $id) {
+    id
+    name
+    slug
+    description
+    status
+    logoUrl
+    coverImageUrl
+    website
+    dealers {
+      id
+      name
+      city
+      state
+      status
+    }
+    products(first: $first, after: $after) {
+      pageInfo {
+        hasNextPage
+        endCursor
+      }
+      nodes {
+        id
+        name
+        slug
+        description
+        shortDescription
+        tagline
+        isAvailable
+        isFavorited
+        brand {
+          id
+          name
+        }
+        categories {
+          id
+          name
+          slug
+        }
+        images {
+          id
+          name
+          thumbnailUrl
+          aspectRatio
+        }
+        specifications {
+          id
+          value
+          unit
+          specAttribute {
+            id
+            name
+            label
+            key
+          }
+        }
+        skus {
+          id
+          skuCode
+          unitOfMeasure
+          basePrice
+          effectivePrice
+          currency
+          available
+          swatchColorHex
+        }
       }
     }
   }
@@ -188,6 +463,7 @@ query GetProductDetail($id: ID!) {
       name
       url
       thumbnailUrl
+      aspectRatio
     }
     documents {
       id
@@ -271,6 +547,7 @@ query GetProductsByIds($ids: [ID!]!, $first: Int = 100, $after: String) {
         id
         name
         thumbnailUrl
+        aspectRatio
       }
       specifications {
         id

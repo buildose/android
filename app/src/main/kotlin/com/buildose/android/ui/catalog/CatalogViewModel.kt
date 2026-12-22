@@ -4,7 +4,9 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.buildose.android.data.BrandSummary
 import com.buildose.android.data.CatalogCategory
+import com.buildose.android.data.CatalogFacet
 import com.buildose.android.data.CatalogRepository
+import com.buildose.android.data.IdeaBoard
 import com.buildose.android.data.ProductItem
 import com.buildose.android.data.ProductSortOption
 import com.buildose.android.data.ProjectSummary
@@ -39,7 +41,11 @@ sealed interface CatalogUiState {
     val searchQuery: String = "",
     val sortBy: ProductSortOption = ProductSortOption.RELEVANCE,
     val savedOnly: Boolean = false,
+    val isGridView: Boolean = true,
+    val facets: List<CatalogFacet> = emptyList(),
+    val selectedSpecFilters: Map<String, List<String>> = emptyMap(),
     val savedProductIds: Set<String> = emptySet(),
+    val ideaBoards: List<IdeaBoard> = emptyList(),
     val recentSearches: List<String> = emptyList(),
     val compareProductIds: List<String> = emptyList(),
     val activeProject: ProjectSummary? = null,
@@ -58,6 +64,7 @@ private data class CatalogFilterTrigger(
   val search: String,
   val sortBy: ProductSortOption,
   val savedOnly: Boolean,
+  val specFilters: Map<String, List<String>>,
   val nonce: Int,
 )
 
@@ -72,7 +79,7 @@ class CatalogViewModel(
   val uiState: StateFlow<CatalogUiState> = _uiState.asStateFlow()
 
   private val filterTrigger = MutableStateFlow(
-    CatalogFilterTrigger(null, null, "", ProductSortOption.RELEVANCE, false, 0),
+    CatalogFilterTrigger(null, null, "", ProductSortOption.RELEVANCE, false, emptyMap(), 0),
   )
   private var isAuthenticated: Boolean = false
   private var triggerNonce = 0
@@ -98,6 +105,30 @@ class CatalogViewModel(
       repo.recentSearches.collectLatest { recents ->
         val current = _uiState.value as? CatalogUiState.Success ?: return@collectLatest
         _uiState.value = current.copy(recentSearches = recents)
+      }
+    }
+    viewModelScope.launch {
+      repo.ideaBoards.collectLatest { boards ->
+        val current = _uiState.value as? CatalogUiState.Success ?: return@collectLatest
+        _uiState.value = current.copy(ideaBoards = boards)
+      }
+    }
+  }
+
+  private fun refreshFacets(
+    categoryId: String?,
+    brandId: String?,
+    search: String?,
+  ) {
+    viewModelScope.launch {
+      val result = catalogRepository.getCatalogFacets(
+        categoryId = categoryId,
+        brandId = brandId,
+        search = search,
+      )
+      val current = _uiState.value as? CatalogUiState.Success ?: return@launch
+      if (result is Result.Success) {
+        _uiState.value = current.copy(facets = result.data)
       }
     }
   }
@@ -132,6 +163,7 @@ class CatalogViewModel(
                 brandId = req.brandId,
                 search = req.search,
                 sortBy = req.sortBy,
+                specFilters = req.specFilters,
               )
             }
             emit(result)
@@ -140,15 +172,25 @@ class CatalogViewModel(
         .collectLatest { result ->
           val latest = _uiState.value as? CatalogUiState.Success ?: return@collectLatest
           _uiState.value = when (result) {
-            is Result.Success -> latest.copy(
-              products = result.data.products,
-              totalCount = result.data.totalCount,
-              isRefreshingProducts = false,
-              isLoadingMore = false,
-              hasNextPage = result.data.hasNextPage,
-              endCursor = result.data.endCursor,
-              productsError = null,
-            )
+            is Result.Success -> {
+              val updated = latest.copy(
+                products = result.data.products,
+                totalCount = result.data.totalCount,
+                isRefreshingProducts = false,
+                isLoadingMore = false,
+                hasNextPage = result.data.hasNextPage,
+                endCursor = result.data.endCursor,
+                productsError = null,
+              )
+              if (!updated.savedOnly) {
+                refreshFacets(
+                  categoryId = updated.selectedSubcategoryId ?: updated.selectedCategoryId,
+                  brandId = updated.selectedBrandId,
+                  search = updated.searchQuery,
+                )
+              }
+              updated
+            }
             is Result.Failure -> latest.copy(
               isRefreshingProducts = false,
               isLoadingMore = false,
@@ -232,12 +274,19 @@ class CatalogViewModel(
             products = searchData?.products.orEmpty(),
             totalCount = searchData?.totalCount ?: 0,
             savedProductIds = savedProductsRepository?.savedIds?.value ?: emptySet(),
+            ideaBoards = savedProductsRepository?.ideaBoards?.value.orEmpty(),
             recentSearches = savedProductsRepository?.recentSearches?.value ?: emptyList(),
             activeProject = activeProj,
             isRefreshingProducts = false,
             hasNextPage = searchData?.hasNextPage ?: false,
             endCursor = searchData?.endCursor,
-          )
+          ).also {
+            refreshFacets(
+              categoryId = null,
+              brandId = null,
+              search = null,
+            )
+          }
         }
       }
     }
@@ -356,6 +405,48 @@ class CatalogViewModel(
     savedProductsRepository?.toggleSaved(productId, isAuthenticated)
   }
 
+  fun toggleViewMode() {
+    val current = _uiState.value as? CatalogUiState.Success ?: return
+    _uiState.value = current.copy(isGridView = !current.isGridView)
+  }
+
+  fun toggleSpecFilterValue(attributeKey: String, value: String) {
+    val current = _uiState.value as? CatalogUiState.Success ?: return
+    val existing = current.selectedSpecFilters[attributeKey].orEmpty()
+    val nextValues = if (value in existing) existing - value else existing + value
+    val nextMap = if (nextValues.isEmpty()) {
+      current.selectedSpecFilters - attributeKey
+    } else {
+      current.selectedSpecFilters + (attributeKey to nextValues)
+    }
+    val updated = current.copy(selectedSpecFilters = nextMap, savedOnly = false)
+    _uiState.value = updated
+    emitTrigger(updated)
+  }
+
+  fun clearSpecFilters() {
+    val current = _uiState.value as? CatalogUiState.Success ?: return
+    val updated = current.copy(selectedSpecFilters = emptyMap())
+    _uiState.value = updated
+    emitTrigger(updated)
+  }
+
+  fun toggleProductInBoard(boardId: String, productId: String) {
+    savedProductsRepository?.toggleProductInBoard(boardId, productId, isAuthenticated)
+  }
+
+  fun createBoardAndSave(name: String, productId: String) {
+    val created = savedProductsRepository?.createBoard(
+      name = name,
+      initialProductId = productId,
+      isAuthenticated = isAuthenticated,
+    )
+    if (created != null) {
+      val current = _uiState.value as? CatalogUiState.Success ?: return
+      _uiState.value = current.copy(actionFeedback = "Saved to board \"${created.name}\"")
+    }
+  }
+
   fun toggleCompare(productId: String) {
     val current = _uiState.value as? CatalogUiState.Success ?: return
     val list = current.compareProductIds
@@ -405,6 +496,7 @@ class CatalogViewModel(
       selectedBrandId = null,
       searchQuery = "",
       sortBy = ProductSortOption.RELEVANCE,
+      selectedSpecFilters = emptyMap(),
       savedOnly = false,
     )
     _uiState.value = updated
@@ -432,6 +524,7 @@ class CatalogViewModel(
       search = state.searchQuery,
       sortBy = state.sortBy,
       savedOnly = state.savedOnly,
+      specFilters = state.selectedSpecFilters,
       nonce = triggerNonce,
     )
   }

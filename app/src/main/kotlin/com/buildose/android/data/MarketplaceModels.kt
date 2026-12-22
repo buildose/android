@@ -27,6 +27,21 @@ data class BrandSummary(
   val logoUrl: String? = null,
 )
 
+data class BrandDetailData(
+  val id: String,
+  val name: String,
+  val slug: String,
+  val description: String?,
+  val isVerified: Boolean,
+  val logoUrl: String? = null,
+  val coverImageUrl: String? = null,
+  val website: String? = null,
+  val dealers: List<ProductDealerItem> = emptyList(),
+  val products: List<ProductItem> = emptyList(),
+  val hasNextPage: Boolean = false,
+  val endCursor: String? = null,
+)
+
 data class ProductAttachment(
   val id: String,
   val name: String,
@@ -80,9 +95,34 @@ data class ProductItem(
   val specifications: List<ProductSpecItem>,
   val dealers: List<ProductDealerItem> = emptyList(),
   val imageUrls: List<String> = emptyList(),
+  val thumbnailUrls: List<String> = emptyList(),
+  val primaryAspectRatio: Float? = null,
   val documents: List<ProductAttachment> = emptyList(),
   val isFavorited: Boolean = false,
   val tagline: String? = null,
+  val brandId: String? = null,
+  val slug: String? = null,
+)
+
+data class CatalogFacet(
+  val key: String,
+  val label: String,
+  val unit: String? = null,
+  val isFilterable: Boolean = true,
+  val values: List<String> = emptyList(),
+)
+
+enum class RelatedFilterMode(val label: String) {
+  SIMILAR("Similar"),
+  COMPLEMENTARY("Pairs With"),
+  BRAND("Same Brand"),
+}
+
+data class IdeaBoard(
+  val id: String,
+  val name: String,
+  val productIds: List<String> = emptyList(),
+  val projectId: String? = null,
 )
 
 data class ProjectSpaceItem(

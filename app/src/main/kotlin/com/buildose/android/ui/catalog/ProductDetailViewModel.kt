@@ -4,9 +4,11 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import com.buildose.android.data.CatalogRepository
+import com.buildose.android.data.IdeaBoard
 import com.buildose.android.data.ProductItem
 import com.buildose.android.data.ProjectSummary
 import com.buildose.android.data.ProjectsRepository
+import com.buildose.android.data.RelatedFilterMode
 import com.buildose.android.data.Result
 import com.buildose.android.data.SavedProductsRepository
 import kotlinx.coroutines.async
@@ -23,6 +25,12 @@ sealed interface ProductDetailUiState {
     val product: ProductItem,
     val projects: List<ProjectSummary> = emptyList(),
     val isSaved: Boolean = false,
+    val savedProductIds: Set<String> = emptySet(),
+    val ideaBoards: List<IdeaBoard> = emptyList(),
+    val brandProducts: List<ProductItem> = emptyList(),
+    val relatedProducts: List<ProductItem> = emptyList(),
+    val relatedMode: RelatedFilterMode = RelatedFilterMode.SIMILAR,
+    val isLoadingRelated: Boolean = false,
     val isSubmittingBoq: Boolean = false,
     val actionFeedback: String? = null,
   ) : ProductDetailUiState
@@ -41,6 +49,7 @@ class ProductDetailViewModel(
   private var isAuthenticated: Boolean = false
 
   init {
+    savedProductsRepository?.recordViewed(productId)
     observeSaved()
     loadProduct()
   }
@@ -50,7 +59,16 @@ class ProductDetailViewModel(
     viewModelScope.launch {
       repo.savedIds.collectLatest { ids ->
         val current = _uiState.value as? ProductDetailUiState.Success ?: return@collectLatest
-        _uiState.value = current.copy(isSaved = productId in ids)
+        _uiState.value = current.copy(
+          isSaved = productId in ids,
+          savedProductIds = ids,
+        )
+      }
+    }
+    viewModelScope.launch {
+      repo.ideaBoards.collectLatest { boards ->
+        val current = _uiState.value as? ProductDetailUiState.Success ?: return@collectLatest
+        _uiState.value = current.copy(ideaBoards = boards)
       }
     }
   }
@@ -68,8 +86,57 @@ class ProductDetailViewModel(
     }
   }
 
-  fun toggleSaved() {
-    savedProductsRepository?.toggleSaved(productId, isAuthenticated)
+  fun toggleSaved(targetProductId: String = productId) {
+    savedProductsRepository?.toggleSaved(targetProductId, isAuthenticated)
+  }
+
+  fun toggleProductInBoard(boardId: String, targetProductId: String) {
+    savedProductsRepository?.toggleProductInBoard(boardId, targetProductId, isAuthenticated)
+  }
+
+  fun createBoardAndSave(name: String, targetProductId: String) {
+    val created = savedProductsRepository?.createBoard(
+      name = name,
+      initialProductId = targetProductId,
+      isAuthenticated = isAuthenticated,
+    )
+    if (created != null) {
+      val current = _uiState.value as? ProductDetailUiState.Success ?: return
+      _uiState.value = current.copy(actionFeedback = "Saved to board \"${created.name}\"")
+    }
+  }
+
+  fun selectRelatedMode(mode: RelatedFilterMode) {
+    val current = _uiState.value as? ProductDetailUiState.Success ?: return
+    if (current.relatedMode == mode && current.relatedProducts.isNotEmpty()) return
+    _uiState.value = current.copy(relatedMode = mode, isLoadingRelated = true)
+    loadRelatedFor(current.product, mode)
+  }
+
+  private fun loadRelatedFor(product: ProductItem, mode: RelatedFilterMode) {
+    viewModelScope.launch {
+      val brandDeferred = async {
+        catalogRepository.getRelatedProducts(product.id, RelatedFilterMode.BRAND, first = 12)
+      }
+      val relatedDeferred = async {
+        catalogRepository.getRelatedProducts(product.id, mode, first = 20)
+      }
+
+      val brandResult = brandDeferred.await()
+      val relatedResult = relatedDeferred.await()
+
+      val latest = _uiState.value as? ProductDetailUiState.Success ?: return@launch
+      if (latest.product.id != product.id) return@launch
+      _uiState.value = latest.copy(
+        brandProducts = (brandResult as? Result.Success)?.data?.products ?: latest.brandProducts,
+        relatedProducts = if (latest.relatedMode == mode) {
+          (relatedResult as? Result.Success)?.data?.products.orEmpty()
+        } else {
+          latest.relatedProducts
+        },
+        isLoadingRelated = false,
+      )
+    }
   }
 
   fun loadProduct() {
@@ -96,12 +163,20 @@ class ProductDetailViewModel(
       val projectsResult = projectsDeferred?.await()
 
       _uiState.value = when (productResult) {
-        is Result.Success -> ProductDetailUiState.Success(
-          product = productResult.data,
-          projects = (projectsResult as? Result.Success)?.data.orEmpty(),
-          isSaved = (productId in (savedProductsRepository?.savedIds?.value ?: emptySet())) ||
-            productResult.data.isFavorited,
-        )
+        is Result.Success -> {
+          val loadedProduct = productResult.data
+          val currentSaved = savedProductsRepository?.savedIds?.value ?: emptySet()
+          val currentBoards = savedProductsRepository?.ideaBoards?.value.orEmpty()
+          loadRelatedFor(loadedProduct, RelatedFilterMode.SIMILAR)
+          ProductDetailUiState.Success(
+            product = loadedProduct,
+            projects = (projectsResult as? Result.Success)?.data.orEmpty(),
+            isSaved = (productId in currentSaved) || loadedProduct.isFavorited,
+            savedProductIds = currentSaved,
+            ideaBoards = currentBoards,
+            isLoadingRelated = true,
+          )
+        }
         is Result.Failure -> {
           if (_uiState.value is ProductDetailUiState.Success) {
             _uiState.value

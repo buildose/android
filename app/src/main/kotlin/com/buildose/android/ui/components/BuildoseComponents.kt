@@ -65,6 +65,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
+import coil.memory.MemoryCache
 import coil.request.ImageRequest
 import com.buildose.android.R
 import com.buildose.android.ui.theme.BuildoseBandInk
@@ -228,6 +229,7 @@ fun BuildoseMaterialThumbnail(
   imageUrl: String?,
   contentDescription: String?,
   modifier: Modifier = Modifier,
+  placeholderUrl: String? = null,
   fallbackIcon: ImageVector = Icons.Rounded.Layers,
   fallbackLabel: String? = null,
   shape: RoundedCornerShape = RoundedCornerShape(12.dp),
@@ -240,11 +242,34 @@ fun BuildoseMaterialThumbnail(
   ) {
     if (!imageUrl.isNullOrBlank()) {
       val context = LocalContext.current
-      val imageRequest = remember(context, imageUrl) {
+      val usePlaceholder = !placeholderUrl.isNullOrBlank() && placeholderUrl != imageUrl
+      val imageRequest = remember(context, imageUrl, placeholderUrl) {
         ImageRequest.Builder(context)
           .data(imageUrl)
-          .crossfade(150)
+          .apply {
+            if (usePlaceholder) {
+              // Keep the warm listing thumbnail visible while full-res loads (no blank gap).
+              placeholderMemoryCacheKey(MemoryCache.Key(placeholderUrl!!))
+              crossfade(false)
+            } else {
+              crossfade(150)
+            }
+          }
           .build()
+      }
+      if (usePlaceholder) {
+        val placeholderRequest = remember(context, placeholderUrl) {
+          ImageRequest.Builder(context)
+            .data(placeholderUrl)
+            .crossfade(false)
+            .build()
+        }
+        AsyncImage(
+          model = placeholderRequest,
+          contentDescription = null,
+          contentScale = ContentScale.Crop,
+          modifier = Modifier.fillMaxSize(),
+        )
       }
       AsyncImage(
         model = imageRequest,

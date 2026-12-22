@@ -34,6 +34,12 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.lazy.staggeredgrid.LazyStaggeredGridState
+import androidx.compose.foundation.lazy.staggeredgrid.LazyVerticalStaggeredGrid
+import androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridCells
+import androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridItemSpan
+import androidx.compose.foundation.lazy.staggeredgrid.items as staggeredItems
+import androidx.compose.foundation.lazy.staggeredgrid.rememberLazyStaggeredGridState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
@@ -125,6 +131,9 @@ import com.buildose.android.ui.components.BuildoseWordmark
 import com.buildose.android.ui.components.LocalAnimatedVisibilityScope
 import com.buildose.android.ui.components.LocalSharedTransitionScope
 import com.buildose.android.ui.components.LoadMoreOnScroll
+import com.buildose.android.ui.components.MaterialPinCard
+import com.buildose.android.ui.components.PinQuickActionSheet
+import com.buildose.android.ui.components.SaveToBoardSheet
 import com.buildose.android.ui.components.StatusTone
 import com.buildose.android.ui.theme.BuildoseCharcoal
 import com.buildose.android.ui.theme.BuildoseTerracotta
@@ -162,10 +171,10 @@ fun HomeScreen(
     viewModel.setAuthenticated(isAuthenticated)
   }
 
-  val listState = rememberLazyListState()
+  val gridState = rememberLazyStaggeredGridState()
   LaunchedEffect(reselectEvents) {
     reselectEvents.collect {
-      listState.animateScrollToItem(0)
+      gridState.animateScrollToItem(0)
     }
   }
 
@@ -173,13 +182,15 @@ fun HomeScreen(
   HomeScreenContent(
     uiState = uiState,
     isAuthenticated = isAuthenticated,
-    listState = listState,
+    gridState = gridState,
     onRefresh = { viewModel.refresh() },
     onRetry = { viewModel.retry() },
     onSearchQueryChange = { viewModel.onSearchQueryChange(it) },
     onSubmitSearch = { viewModel.submitSearch(it) },
     onClearRecentSearches = { viewModel.clearRecentSearches() },
     onToggleSaved = { viewModel.toggleSaved(it) },
+    onToggleProductInBoard = { boardId, productId -> viewModel.toggleProductInBoard(boardId, productId) },
+    onCreateBoardAndSave = { name, productId -> viewModel.createBoardAndSave(name, productId) },
     onSelectCategory = { viewModel.selectCategory(it) },
     onSelectSubcategory = { viewModel.selectSubcategory(it) },
     onSelectBrand = { viewModel.selectBrand(it) },
@@ -227,15 +238,41 @@ internal fun HomeScreenContent(
   onSignInClick: () -> Unit,
   onLoadMore: () -> Unit = {},
   modifier: Modifier = Modifier,
-  listState: LazyListState = rememberLazyListState(),
+  gridState: LazyStaggeredGridState = rememberLazyStaggeredGridState(),
+  onToggleProductInBoard: (String, String) -> Unit = { _, _ -> },
+  onCreateBoardAndSave: (String, String) -> Unit = { _, _ -> },
   contentBottomPadding: Dp = 0.dp,
 ) {
   val haptics = LocalHapticFeedback.current
   val focusManager = LocalFocusManager.current
   var isSearchFocused by remember { mutableStateOf(false) }
   var showFilterSheet by remember { mutableStateOf(false) }
+  var quickActionProduct by remember { mutableStateOf<ProductItem?>(null) }
+  var boardPickerProduct by remember { mutableStateOf<ProductItem?>(null) }
 
   val successState = uiState as? HomeUiState.Success
+
+  quickActionProduct?.let { target ->
+    val targetSaved = target.id in (successState?.savedProductIds ?: emptySet()) || target.isFavorited
+    PinQuickActionSheet(
+      product = target,
+      isSaved = targetSaved,
+      onDismiss = { quickActionProduct = null },
+      onToggleSave = { onToggleSaved(target.id) },
+      onSaveToBoard = { boardPickerProduct = target },
+      onFindSimilar = { onOpenProduct(target.id) },
+    )
+  }
+
+  boardPickerProduct?.let { target ->
+    SaveToBoardSheet(
+      product = target,
+      boards = successState?.ideaBoards.orEmpty(),
+      onDismiss = { boardPickerProduct = null },
+      onToggleBoard = { boardId -> onToggleProductInBoard(boardId, target.id) },
+      onCreateBoard = { name -> onCreateBoardAndSave(name, target.id) },
+    )
+  }
   val topProject = successState?.projects?.firstOrNull()
   val locationLabel = when {
     topProject != null && !topProject.pincode.isNullOrBlank() && !topProject.city.isNullOrBlank() ->
@@ -438,7 +475,7 @@ internal fun HomeScreenContent(
         val selectedRootCategory = uiState.categories.firstOrNull { it.id == uiState.selectedCategoryId }
 
         LoadMoreOnScroll(
-          listState = listState,
+          gridState = gridState,
           enabled = uiState.hasNextPage && !uiState.isLoadingMore && uiState.products.isNotEmpty(),
           onLoadMore = onLoadMore,
         )
@@ -450,54 +487,37 @@ internal fun HomeScreenContent(
             .fillMaxSize()
             .padding(top = innerPadding.calculateTopPadding()),
         ) {
-          LazyColumn(
-            state = listState,
+          LazyVerticalStaggeredGrid(
+            state = gridState,
+            columns = StaggeredGridCells.Adaptive(minSize = 160.dp),
             modifier = Modifier
               .fillMaxSize()
               .consumeWindowInsets(innerPadding),
             contentPadding = PaddingValues(
-              top = 16.dp,
+              start = 16.dp,
+              end = 16.dp,
+              top = 12.dp,
               bottom = innerPadding.calculateBottomPadding() + contentBottomPadding + 28.dp,
             ),
-            verticalArrangement = Arrangement.spacedBy(24.dp),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            verticalItemSpacing = 16.dp,
           ) {
             if (uiState.isFilteringProducts) {
-              item(key = "filtering_bar") {
-                LinearProgressIndicator(
-                  modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp),
-                )
-              }
-            }
-
-            if (!hasDiscoveryFilter) {
-              item(key = "editorial_lookbook") {
-                EditorialLookbookCard(
-                  featuredProduct = uiState.featuredProducts.firstOrNull(),
-                  cityLabel = topProject?.city ?: uiState.profile?.location,
-                  totalProducts = uiState.totalProductCount.takeIf { it > 0 } ?: uiState.products.size,
-                  onClick = {
-                    val lead = uiState.featuredProducts.firstOrNull()
-                    if (lead != null) onOpenProduct(lead.id) else onBrowseCatalog(null, null)
-                  },
-                  modifier = Modifier.padding(horizontal = 16.dp),
-                )
+              item(key = "filtering_bar", span = StaggeredGridItemSpan.FullLine) {
+                LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
               }
             }
 
             if (uiState.categories.isNotEmpty()) {
-              item(key = "categories_rail") {
-                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+              item(key = "categories_rail", span = StaggeredGridItemSpan.FullLine) {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                   SectionHeaderRow(
                     title = "Browse by Architectural Trade",
                     actionLabel = "All ${uiState.categories.size}",
                     onActionClick = { onBrowseCatalog(null, null) },
-                    modifier = Modifier.padding(horizontal = 16.dp),
                   )
                   LazyRow(
-                    contentPadding = PaddingValues(horizontal = 16.dp),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
                   ) {
                     items(uiState.categories, key = { it.id }, contentType = { "category" }) { category ->
                       CategoryThumbnailTile(
@@ -518,7 +538,6 @@ internal fun HomeScreenContent(
                   ) {
                     selectedRootCategory?.let { root ->
                       LazyRow(
-                        contentPadding = PaddingValues(horizontal = 16.dp),
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                         modifier = Modifier.padding(top = 4.dp),
                       ) {
@@ -546,28 +565,54 @@ internal fun HomeScreenContent(
               }
             }
 
+            if (!hasDiscoveryFilter && uiState.personalizedSource != null && uiState.personalizedProducts.isNotEmpty()) {
+              item(key = "personalized_rail", span = StaggeredGridItemSpan.FullLine) {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                  SectionHeaderRow(
+                    title = "Inspired by ${uiState.personalizedSource.name}",
+                    actionLabel = "View",
+                    onActionClick = { onOpenProduct(uiState.personalizedSource.id) },
+                  )
+                  LazyRow(
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                  ) {
+                    items(uiState.personalizedProducts, key = { "insp_${it.id}" }, contentType = { "inspired_pin" }) { item ->
+                      val isSaved = item.id in uiState.savedProductIds || item.isFavorited
+                      MaterialPinCard(
+                        product = item,
+                        isSaved = isSaved,
+                        onClick = dropUnlessResumed { onOpenProduct(item.id) },
+                        onToggleSave = { onToggleSaved(item.id) },
+                        onLongPress = { quickActionProduct = item },
+                        modifier = Modifier.width(156.dp),
+                        aspectRatio = 0.88f,
+                      )
+                    }
+                  }
+                }
+              }
+            }
+
             if (!hasDiscoveryFilter && uiState.featuredProducts.isNotEmpty()) {
-              item(key = "featured_carousel") {
-                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+              item(key = "featured_carousel", span = StaggeredGridItemSpan.FullLine) {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                   SectionHeaderRow(
                     title = "Featured Materials",
                     actionLabel = "View catalog",
                     onActionClick = { onBrowseCatalog(null, null) },
-                    modifier = Modifier.padding(horizontal = 16.dp),
                   )
                   LazyRow(
-                    contentPadding = PaddingValues(horizontal = 16.dp),
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                   ) {
                     items(uiState.featuredProducts, key = { it.id }, contentType = { "featured_product" }) { product ->
-                      FeaturedMaterialCard(
+                      MaterialPinCard(
                         product = product,
                         isSaved = product.id in uiState.savedProductIds || product.isFavorited,
-                        onToggleSave = {
-                          haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                          onToggleSaved(product.id)
-                        },
+                        onToggleSave = { onToggleSaved(product.id) },
+                        onLongPress = { quickActionProduct = product },
                         onClick = dropUnlessResumed { onOpenProduct(product.id) },
+                        modifier = Modifier.width(168.dp),
+                        aspectRatio = 0.92f,
                       )
                     }
                   }
@@ -576,7 +621,7 @@ internal fun HomeScreenContent(
             }
 
             if (!hasDiscoveryFilter) {
-              item(key = "quick_actions") {
+              item(key = "quick_actions", span = StaggeredGridItemSpan.FullLine) {
                 QuickActionsSection(
                   isAuthenticated = isAuthenticated,
                   topProject = topProject,
@@ -589,22 +634,19 @@ internal fun HomeScreenContent(
                   onOpenRfqs = onOpenRfqs,
                   onOpenOrders = onOpenOrders,
                   onOpenCatalog = { onBrowseCatalog(null, null) },
-                  modifier = Modifier.padding(horizontal = 16.dp),
                 )
               }
             }
 
             if (uiState.searchQuery.isBlank() && uiState.selectedCategoryId == null && uiState.brands.isNotEmpty()) {
-              item(key = "brands_row_section") {
-                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+              item(key = "brands_row_section", span = StaggeredGridItemSpan.FullLine) {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                   SectionHeaderRow(
                     title = "Verified Brand Houses",
                     actionLabel = "Explore",
                     onActionClick = { onBrowseCatalog(null, null) },
-                    modifier = Modifier.padding(horizontal = 16.dp),
                   )
                   LazyRow(
-                    contentPadding = PaddingValues(horizontal = 16.dp),
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                   ) {
                     items(uiState.brands, key = { it.id }, contentType = { "brand" }) { brand ->
@@ -622,24 +664,23 @@ internal fun HomeScreenContent(
               }
             }
 
-            item(key = "spec_feed_header") {
+            item(key = "spec_feed_header", span = StaggeredGridItemSpan.FullLine) {
               val feedCount = uiState.totalProductCount.takeIf { it > 0 } ?: uiState.products.size
               BuildoseSectionHeader(
                 title = if (hasDiscoveryFilter) {
                   "Matching Materials ($feedCount)"
                 } else {
-                  "Material Specification Feed"
+                  "Discover Materials"
                 },
                 actionLabel = if (hasDiscoveryFilter) "Reset" else "Full Catalog",
                 onActionClick = {
                   if (hasDiscoveryFilter) onResetFilters() else onBrowseCatalog(null, null)
                 },
-                modifier = Modifier.padding(horizontal = 16.dp),
               )
             }
 
             if (uiState.products.isEmpty()) {
-              item(key = "products_empty") {
+              item(key = "products_empty", span = StaggeredGridItemSpan.FullLine) {
                 Box(
                   modifier = Modifier
                     .fillMaxWidth()
@@ -655,20 +696,18 @@ internal fun HomeScreenContent(
                 }
               }
             } else {
-              items(uiState.products, key = { it.id }, contentType = { "product" }) { product ->
-                SpecificationFeedCard(
+              staggeredItems(uiState.products, key = { it.id }, contentType = { "pin" }) { product ->
+                MaterialPinCard(
                   product = product,
                   isSaved = product.id in uiState.savedProductIds || product.isFavorited,
-                  onToggleSave = {
-                    haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                    onToggleSaved(product.id)
-                  },
+                  onToggleSave = { onToggleSaved(product.id) },
+                  onLongPress = { quickActionProduct = product },
                   onClick = dropUnlessResumed { onOpenProduct(product.id) },
-                  modifier = Modifier.padding(horizontal = 16.dp),
+                  useSharedElement = true,
                 )
               }
               if (uiState.isLoadingMore) {
-                item(key = "loading_more") {
+                item(key = "loading_more", span = StaggeredGridItemSpan.FullLine) {
                   Box(
                     modifier = Modifier
                       .fillMaxWidth()
@@ -682,14 +721,10 @@ internal fun HomeScreenContent(
             }
 
             if (!hasDiscoveryFilter && uiState.dealers.isNotEmpty()) {
-              item(key = "dealers_section") {
+              item(key = "dealers_section", span = StaggeredGridItemSpan.FullLine) {
                 Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                  BuildoseSectionHeader(
-                    title = "Authorized Supply Dealers",
-                    modifier = Modifier.padding(horizontal = 16.dp),
-                  )
+                  BuildoseSectionHeader(title = "Authorized Supply Dealers")
                   LazyRow(
-                    contentPadding = PaddingValues(horizontal = 16.dp),
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                   ) {
                     items(uiState.dealers, key = { it.id }, contentType = { "dealer" }) { dealer ->

@@ -5,6 +5,7 @@ import android.content.res.Configuration
 import androidx.compose.animation.ExperimentalSharedTransitionApi
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -23,6 +24,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
@@ -32,7 +35,9 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.AddToPhotos
+import androidx.compose.material.icons.rounded.BookmarkBorder
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.CloudOff
 import androidx.compose.material.icons.rounded.Description
@@ -47,6 +52,7 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
@@ -86,23 +92,29 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.buildose.android.BuildConfig
 import com.buildose.android.data.ProductAttachment
 import com.buildose.android.data.ProductDealerItem
 import com.buildose.android.data.ProductItem
 import com.buildose.android.data.ProductSkuOption
 import com.buildose.android.data.ProductSpecItem
 import com.buildose.android.data.ProjectSummary
+import com.buildose.android.data.RelatedFilterMode
 import com.buildose.android.di.BuildoseApplication
 import com.buildose.android.ui.components.BuildoseCircleIconButton
 import com.buildose.android.ui.components.BuildoseErrorState
 import com.buildose.android.ui.components.BuildoseFilterPillChip
 import com.buildose.android.ui.components.BuildoseLoadingState
 import com.buildose.android.ui.components.BuildoseMaterialThumbnail
+import com.buildose.android.ui.components.BuildoseSectionHeader
 import com.buildose.android.ui.components.BuildoseSpecCard
 import com.buildose.android.ui.components.BuildoseStatusBadge
 import com.buildose.android.ui.components.BuildoseSwatchDot
 import com.buildose.android.ui.components.LocalAnimatedVisibilityScope
 import com.buildose.android.ui.components.LocalSharedTransitionScope
+import com.buildose.android.ui.components.MaterialPinCard
+import com.buildose.android.ui.components.PinQuickActionSheet
+import com.buildose.android.ui.components.SaveToBoardSheet
 import com.buildose.android.ui.components.StatusTone
 import com.buildose.android.ui.theme.BuildoseBandInk
 import com.buildose.android.ui.theme.BuildoseBandMute
@@ -118,6 +130,9 @@ fun ProductDetailScreen(
   modifier: Modifier = Modifier,
   isAuthenticated: Boolean = true,
   onRequireAuth: () -> Unit = {},
+  onOpenProduct: (String) -> Unit = {},
+  onOpenBrand: (String) -> Unit = {},
+  onOpenCategory: (String) -> Unit = {},
   viewModel: ProductDetailViewModel = viewModel(
     factory = ProductDetailViewModel.Factory(
       productId = productId,
@@ -138,6 +153,13 @@ fun ProductDetailScreen(
     onRetry = { viewModel.loadProduct() },
     onRequireAuth = onRequireAuth,
     onToggleSave = { viewModel.toggleSaved() },
+    onToggleSaveProduct = { targetId -> viewModel.toggleSaved(targetId) },
+    onToggleProductInBoard = { boardId, targetId -> viewModel.toggleProductInBoard(boardId, targetId) },
+    onCreateBoardAndSave = { name, targetId -> viewModel.createBoardAndSave(name, targetId) },
+    onSelectRelatedMode = { mode -> viewModel.selectRelatedMode(mode) },
+    onOpenProduct = onOpenProduct,
+    onOpenBrand = onOpenBrand,
+    onOpenCategory = onOpenCategory,
     onAddToBoq = { project, sku, quantity, notes ->
       viewModel.addToProjectBoq(
         project = project,
@@ -164,6 +186,13 @@ internal fun ProductDetailScreenContent(
   onAddToBoq: (ProjectSummary, ProductSkuOption, String, String?) -> Unit,
   onClearFeedback: () -> Unit,
   modifier: Modifier = Modifier,
+  onToggleSaveProduct: (String) -> Unit = { onToggleSave() },
+  onToggleProductInBoard: (String, String) -> Unit = { _, _ -> },
+  onCreateBoardAndSave: (String, String) -> Unit = { _, _ -> },
+  onSelectRelatedMode: (RelatedFilterMode) -> Unit = {},
+  onOpenProduct: (String) -> Unit = {},
+  onOpenBrand: (String) -> Unit = {},
+  onOpenCategory: (String) -> Unit = {},
 ) {
   val context = LocalContext.current
   val haptics = LocalHapticFeedback.current
@@ -174,6 +203,8 @@ internal fun ProductDetailScreenContent(
   var selectedSkuIndex by rememberSaveable { mutableIntStateOf(0) }
   var showAddToProjectSheet by remember { mutableStateOf(false) }
   var showZoomDialog by remember { mutableStateOf(false) }
+  var quickActionProduct by remember { mutableStateOf<ProductItem?>(null) }
+  var boardPickerProduct by remember { mutableStateOf<ProductItem?>(null) }
 
   val successState = uiState as? ProductDetailUiState.Success
   val product = successState?.product
@@ -182,11 +213,41 @@ internal fun ProductDetailScreenContent(
   val activeImages = remember(product, selectedSku) {
     selectedSku?.imageUrls?.takeIf { it.isNotEmpty() } ?: product?.imageUrls.orEmpty()
   }
+  val activePlaceholders = remember(product) {
+    product?.thumbnailUrls.orEmpty()
+  }
+  // Capture the very first image URL seen when entering the screen (warm from listing cache)
+  // synchronously on frame 1 so upgrading from thumbnailUrl -> full-res url never flashes blank.
+  val initialPlaceholderUrl = remember(product?.id) {
+    activePlaceholders.firstOrNull() ?: activeImages.firstOrNull()
+  }
 
   LaunchedEffect(successState?.actionFeedback) {
     val msg = successState?.actionFeedback ?: return@LaunchedEffect
     snackbarHostState.showSnackbar(msg)
     onClearFeedback()
+  }
+
+  quickActionProduct?.let { target ->
+    val targetSaved = target.id in (successState?.savedProductIds ?: emptySet()) || target.isFavorited
+    PinQuickActionSheet(
+      product = target,
+      isSaved = targetSaved,
+      onDismiss = { quickActionProduct = null },
+      onToggleSave = { onToggleSaveProduct(target.id) },
+      onSaveToBoard = { boardPickerProduct = target },
+      onFindSimilar = { onOpenProduct(target.id) },
+    )
+  }
+
+  boardPickerProduct?.let { target ->
+    SaveToBoardSheet(
+      product = target,
+      boards = successState?.ideaBoards.orEmpty(),
+      onDismiss = { boardPickerProduct = null },
+      onToggleBoard = { boardId -> onToggleProductInBoard(boardId, target.id) },
+      onCreateBoard = { name -> onCreateBoardAndSave(name, target.id) },
+    )
   }
 
   if (showZoomDialog && product != null) {
@@ -539,15 +600,20 @@ internal fun ProductDetailScreenContent(
             ProductHeroGallery(
               product = loaded,
               images = activeImages,
+              placeholderUrls = activePlaceholders,
+              initialPlaceholderUrl = initialPlaceholderUrl,
               activeSkuId = activeSku?.id,
               isSaved = isSaved,
               onBack = onBack,
               onShare = {
+                val baseUrl = BuildConfig.GRAPHQL_ENDPOINT.substringBefore("/graphql").trimEnd('/')
+                val productPath = loaded.slug?.takeIf { it.isNotBlank() } ?: loaded.id
+                val productUrl = "$baseUrl/products/$productPath"
                 val shareIntent = Intent(Intent.ACTION_SEND).apply {
                   type = "text/plain"
                   putExtra(
                     Intent.EXTRA_TEXT,
-                    "${loaded.name} by ${loaded.brandName} — ${loaded.startingPrice} / ${loaded.unit}",
+                    "${loaded.name} by ${loaded.brandName} — ${loaded.startingPrice} / ${loaded.unit}\n$productUrl",
                   )
                 }
                 context.startActivity(Intent.createChooser(shareIntent, "Share Material"))
@@ -570,11 +636,30 @@ internal fun ProductDetailScreenContent(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
               ) {
-                Text(
-                  text = loaded.brandName,
-                  style = MaterialTheme.typography.labelLarge,
-                  color = MaterialTheme.colorScheme.primary,
-                )
+                Row(
+                  verticalAlignment = Alignment.CenterVertically,
+                  horizontalArrangement = Arrangement.spacedBy(2.dp),
+                  modifier = Modifier
+                    .clip(RoundedCornerShape(6.dp))
+                    .clickable(enabled = loaded.brandId != null) {
+                      loaded.brandId?.let(onOpenBrand)
+                    }
+                    .padding(vertical = 2.dp),
+                ) {
+                  Text(
+                    text = loaded.brandName,
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.primary,
+                  )
+                  if (loaded.brandId != null) {
+                    Icon(
+                      imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+                      contentDescription = "Open brand page",
+                      tint = MaterialTheme.colorScheme.primary,
+                      modifier = Modifier.size(16.dp),
+                    )
+                  }
+                }
                 if (activeSku != null) {
                   Text(
                     text = "SKU ${activeSku.skuCode}",
@@ -811,12 +896,159 @@ internal fun ProductDetailScreenContent(
                         )
                       }
                     }
-                    BuildoseStatusBadge(label = "Verified", tone = StatusTone.INFO)
+                      BuildoseStatusBadge(label = "Verified", tone = StatusTone.INFO)
+                    }
                   }
                 }
               }
             }
-          }
+
+            item(key = "explore_tags") {
+              Column(
+                modifier = Modifier.padding(horizontal = 16.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+              ) {
+                Text(
+                  text = "Explore Similar",
+                  style = MaterialTheme.typography.labelLarge,
+                  color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                FlowRow(
+                  horizontalArrangement = Arrangement.spacedBy(8.dp),
+                  verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                  BuildoseFilterPillChip(
+                    label = loaded.categoryName,
+                    selected = false,
+                    onClick = { loaded.categoryId?.let(onOpenCategory) },
+                  )
+                  BuildoseFilterPillChip(
+                    label = loaded.brandName,
+                    selected = false,
+                    onClick = { loaded.brandId?.let(onOpenBrand) },
+                  )
+                  effectiveSpecs
+                    .filter { it.value.isNotBlank() && it.value.length <= 24 }
+                    .take(4)
+                    .forEach { spec ->
+                      BuildoseFilterPillChip(
+                        label = listOfNotNull(spec.value, spec.unit).joinToString(" "),
+                        selected = false,
+                        onClick = { loaded.categoryId?.let(onOpenCategory) },
+                      )
+                    }
+                }
+              }
+            }
+
+            if (uiState.brandProducts.isNotEmpty()) {
+              item(key = "more_from_brand") {
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                  BuildoseSectionHeader(
+                    title = "More from ${loaded.brandName}",
+                    actionLabel = if (loaded.brandId != null) "View all" else null,
+                    onActionClick = loaded.brandId?.let { bid -> { onOpenBrand(bid) } },
+                    modifier = Modifier.padding(horizontal = 16.dp),
+                  )
+                  LazyRow(
+                    contentPadding = PaddingValues(horizontal = 16.dp),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                  ) {
+                    items(uiState.brandProducts, key = { "brand_${it.id}" }, contentType = { "brand_pin" }) { item ->
+                      val itemSaved = item.id in uiState.savedProductIds || item.isFavorited
+                      MaterialPinCard(
+                        product = item,
+                        isSaved = itemSaved,
+                        onClick = { onOpenProduct(item.id) },
+                        onToggleSave = { onToggleSaveProduct(item.id) },
+                        onLongPress = { quickActionProduct = item },
+                        modifier = Modifier.size(width = 164.dp, height = 240.dp),
+                        aspectRatio = 0.92f,
+                      )
+                    }
+                  }
+                }
+              }
+            }
+
+            if (uiState.isLoadingRelated || uiState.relatedProducts.isNotEmpty()) {
+              item(key = "more_like_this_header") {
+                Column(
+                  modifier = Modifier.padding(horizontal = 16.dp),
+                  verticalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                  HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                  Spacer(modifier = Modifier.height(2.dp))
+                  BuildoseSectionHeader(title = "More Like This")
+                  Text(
+                    text = "Tap any material to keep exploring",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                  )
+                  LazyRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                  ) {
+                    items(RelatedFilterMode.entries) { mode ->
+                      BuildoseFilterPillChip(
+                        label = mode.label,
+                        selected = uiState.relatedMode == mode,
+                        onClick = {
+                          haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                          onSelectRelatedMode(mode)
+                        },
+                      )
+                    }
+                  }
+                  if (uiState.isLoadingRelated) {
+                    LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                  }
+                }
+              }
+
+              val leftCol = uiState.relatedProducts.filterIndexed { index, _ -> index % 2 == 0 }
+              val rightCol = uiState.relatedProducts.filterIndexed { index, _ -> index % 2 == 1 }
+              if (uiState.relatedProducts.isNotEmpty()) {
+                item(key = "more_like_this_masonry") {
+                  Row(
+                    modifier = Modifier
+                      .fillMaxWidth()
+                      .padding(horizontal = 16.dp),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                  ) {
+                    Column(
+                      modifier = Modifier.weight(1f),
+                      verticalArrangement = Arrangement.spacedBy(16.dp),
+                    ) {
+                      leftCol.forEach { item ->
+                        val itemSaved = item.id in uiState.savedProductIds || item.isFavorited
+                        MaterialPinCard(
+                          product = item,
+                          isSaved = itemSaved,
+                          onClick = { onOpenProduct(item.id) },
+                          onToggleSave = { onToggleSaveProduct(item.id) },
+                          onLongPress = { quickActionProduct = item },
+                        )
+                      }
+                    }
+                    Column(
+                      modifier = Modifier.weight(1f),
+                      verticalArrangement = Arrangement.spacedBy(16.dp),
+                    ) {
+                      rightCol.forEach { item ->
+                        val itemSaved = item.id in uiState.savedProductIds || item.isFavorited
+                        MaterialPinCard(
+                          product = item,
+                          isSaved = itemSaved,
+                          onClick = { onOpenProduct(item.id) },
+                          onToggleSave = { onToggleSaveProduct(item.id) },
+                          onLongPress = { quickActionProduct = item },
+                        )
+                      }
+                    }
+                  }
+                }
+              }
+            }
         }
       }
     }
@@ -828,6 +1060,8 @@ internal fun ProductDetailScreenContent(
 private fun ProductHeroGallery(
   product: ProductItem,
   images: List<String>,
+  placeholderUrls: List<String> = emptyList(),
+  initialPlaceholderUrl: String? = null,
   activeSkuId: String?,
   isSaved: Boolean,
   onBack: () -> Unit,
@@ -836,8 +1070,15 @@ private fun ProductHeroGallery(
   onZoomClick: () -> Unit,
 ) {
   val pageCount = images.size.coerceAtLeast(1)
-  val pagerState = key(activeSkuId ?: product.id, pageCount) {
+  // Key only by product.id so upgrading from cached thumbnail (1 image) to full gallery (N images)
+  // does NOT tear down and recreate the HorizontalPager mid-transition.
+  val pagerState = key(product.id) {
     rememberPagerState(pageCount = { pageCount })
+  }
+  LaunchedEffect(activeSkuId) {
+    if (pagerState.currentPage != 0) {
+      pagerState.scrollToPage(0)
+    }
   }
   val sharedScope = LocalSharedTransitionScope.current
   val animScope = LocalAnimatedVisibilityScope.current
@@ -864,8 +1105,11 @@ private fun ProductHeroGallery(
         state = pagerState,
         modifier = Modifier.fillMaxSize(),
       ) { page ->
+        val pagePlaceholder = placeholderUrls.getOrNull(page)
+          ?: if (page == 0) initialPlaceholderUrl else null
         BuildoseMaterialThumbnail(
           imageUrl = images[page],
+          placeholderUrl = pagePlaceholder,
           contentDescription = product.name,
           shape = RoundedCornerShape(0.dp),
           modifier = Modifier.fillMaxSize(),

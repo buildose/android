@@ -62,6 +62,7 @@ import com.buildose.android.navigation.BuildoseNavigator
 import com.buildose.android.navigation.rememberBuildoseNavigationState
 import com.buildose.android.ui.account.AccountScreen
 import com.buildose.android.ui.auth.LoginScreen
+import com.buildose.android.ui.catalog.BrandDetailScreen
 import com.buildose.android.ui.catalog.CatalogScreen
 import com.buildose.android.ui.catalog.ProductDetailScreen
 import com.buildose.android.ui.components.LocalAnimatedVisibilityScope
@@ -391,6 +392,27 @@ fun MainNavigation(
                     isAuthenticated = isAuthenticated,
                     onBack = { navigator.goBack() },
                     onRequireAuth = { navigator.navigate(Login) },
+                    onOpenProduct = { nextId -> navigator.navigate(ProductDetail(nextId)) },
+                    onOpenBrand = { brandId -> navigator.navigate(BrandDetail(brandId)) },
+                    onOpenCategory = { categoryId ->
+                      requestedCategoryId = categoryId
+                      requestedBrandId = null
+                      requestedSavedOnly = false
+                      catalogFilterNonce++
+                      navigator.navigate(Catalog)
+                    },
+                  )
+                }
+              }
+              entry<BrandDetail> { key ->
+                CompositionLocalProvider(
+                  LocalAnimatedVisibilityScope provides LocalNavAnimatedContentScope.current,
+                ) {
+                  BrandDetailScreen(
+                    brandId = key.brandId,
+                    isAuthenticated = isAuthenticated,
+                    onBack = { navigator.goBack() },
+                    onOpenProduct = { nextId -> navigator.navigate(ProductDetail(nextId)) },
                   )
                 }
               }

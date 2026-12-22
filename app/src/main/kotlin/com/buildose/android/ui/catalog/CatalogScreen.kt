@@ -49,12 +49,14 @@ import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.CloudOff
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.FavoriteBorder
+import androidx.compose.material.icons.rounded.GridView
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.RestartAlt
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.SearchOff
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material.icons.rounded.Verified
+import androidx.compose.material.icons.rounded.ViewAgenda
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ContainedLoadingIndicator
@@ -100,6 +102,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.buildose.android.data.BrandSummary
 import com.buildose.android.data.CatalogCategory
+import com.buildose.android.data.CatalogFacet
 import com.buildose.android.data.ProductItem
 import com.buildose.android.data.ProductSkuOption
 import com.buildose.android.data.ProductSortOption
@@ -119,6 +122,9 @@ import com.buildose.android.ui.components.BuildoseTechSpecChip
 import com.buildose.android.ui.components.LocalAnimatedVisibilityScope
 import com.buildose.android.ui.components.LocalSharedTransitionScope
 import com.buildose.android.ui.components.LoadMoreOnScroll
+import com.buildose.android.ui.components.MaterialPinCard
+import com.buildose.android.ui.components.PinQuickActionSheet
+import com.buildose.android.ui.components.SaveToBoardSheet
 import com.buildose.android.ui.components.StatusTone
 import com.buildose.android.ui.theme.BuildoseBandInk
 import com.buildose.android.ui.theme.BuildoseBandMute
@@ -190,6 +196,10 @@ fun CatalogScreen(
     },
     onToggleSavedOnly = { viewModel.toggleSavedOnly() },
     onToggleSaved = { viewModel.toggleSaved(it) },
+    onToggleViewMode = { viewModel.toggleViewMode() },
+    onToggleSpecFilterValue = { key, value -> viewModel.toggleSpecFilterValue(key, value) },
+    onToggleProductInBoard = { boardId, productId -> viewModel.toggleProductInBoard(boardId, productId) },
+    onCreateBoardAndSave = { name, productId -> viewModel.createBoardAndSave(name, productId) },
     onToggleCompare = { viewModel.toggleCompare(it) },
     onClearCompare = { viewModel.clearCompare() },
     onQuickPinToBoq = { viewModel.quickPinToActiveProject(it) },
@@ -219,6 +229,10 @@ internal fun CatalogScreenContent(
   onApplyFilterOptions: (ProductSortOption, String?) -> Unit = { _, _ -> },
   onToggleSavedOnly: () -> Unit = {},
   onToggleSaved: (String) -> Unit = {},
+  onToggleViewMode: () -> Unit = {},
+  onToggleSpecFilterValue: (String, String) -> Unit = { _, _ -> },
+  onToggleProductInBoard: (String, String) -> Unit = { _, _ -> },
+  onCreateBoardAndSave: (String, String) -> Unit = { _, _ -> },
   onToggleCompare: (String) -> Unit = {},
   onClearCompare: () -> Unit = {},
   onQuickPinToBoq: (ProductItem) -> Unit = {},
@@ -230,8 +244,51 @@ internal fun CatalogScreenContent(
   val snackbarHostState = remember { SnackbarHostState() }
   var showFilterSheet by remember { mutableStateOf(false) }
   var showCompareSheet by remember { mutableStateOf(false) }
+  var activeFacetSheet by remember { mutableStateOf<CatalogFacet?>(null) }
+  var quickActionProduct by remember { mutableStateOf<ProductItem?>(null) }
+  var boardPickerProduct by remember { mutableStateOf<ProductItem?>(null) }
 
   val successState = uiState as? CatalogUiState.Success
+
+  quickActionProduct?.let { target ->
+    val targetSaved = target.id in (successState?.savedProductIds ?: emptySet()) || target.isFavorited
+    val targetCompared = target.id in (successState?.compareProductIds ?: emptyList())
+    PinQuickActionSheet(
+      product = target,
+      isSaved = targetSaved,
+      isCompared = targetCompared,
+      activeProjectName = successState?.activeProject?.name,
+      onDismiss = { quickActionProduct = null },
+      onToggleSave = { onToggleSaved(target.id) },
+      onSaveToBoard = { boardPickerProduct = target },
+      onFindSimilar = { onProductClick(target) },
+      onToggleCompare = { onToggleCompare(target.id) },
+      onQuickPinToBoq = if (successState?.activeProject != null) {
+        { onQuickPinToBoq(target) }
+      } else {
+        null
+      },
+    )
+  }
+
+  boardPickerProduct?.let { target ->
+    SaveToBoardSheet(
+      product = target,
+      boards = successState?.ideaBoards.orEmpty(),
+      onDismiss = { boardPickerProduct = null },
+      onToggleBoard = { boardId -> onToggleProductInBoard(boardId, target.id) },
+      onCreateBoard = { name -> onCreateBoardAndSave(name, target.id) },
+    )
+  }
+
+  activeFacetSheet?.let { facet ->
+    FacetValuePickerSheet(
+      facet = facet,
+      selectedValues = successState?.selectedSpecFilters?.get(facet.key).orEmpty(),
+      onToggleValue = { value -> onToggleSpecFilterValue(facet.key, value) },
+      onDismiss = { activeFacetSheet = null },
+    )
+  }
   val compareProducts = remember(successState?.products, successState?.compareProductIds) {
     if (successState == null) emptyList()
     else successState.compareProductIds.mapNotNull { id ->
@@ -509,29 +566,129 @@ internal fun CatalogScreenContent(
                   )
                 }
               } else {
-                items(uiState.products, key = { it.id }, contentType = { "product" }) { product ->
-                  val isSaved = product.id in uiState.savedProductIds || product.isFavorited
-                  val isCompared = product.id in uiState.compareProductIds
-                  ProductCatalogCard(
-                    product = product,
-                    isSaved = isSaved,
-                    isCompared = isCompared,
-                    activeProjectName = uiState.activeProject?.name,
-                    onClick = { onProductClick(product) },
-                    onToggleSave = {
-                      haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-                      onToggleSaved(product.id)
-                    },
-                    onToggleCompare = {
-                      haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                      onToggleCompare(product.id)
-                    },
-                    onQuickAddBoq = {
-                      haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                      onQuickPinToBoq(product)
-                    },
-                    modifier = Modifier.padding(horizontal = 16.dp),
-                  )
+                item(key = "view_mode_and_facets") {
+                  Row(
+                    modifier = Modifier
+                      .fillMaxWidth()
+                      .padding(horizontal = 16.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                  ) {
+                    LazyRow(
+                      modifier = Modifier.weight(1f),
+                      horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                      items(uiState.facets, key = { it.key }) { facet ->
+                        val activeCount = uiState.selectedSpecFilters[facet.key].orEmpty().size
+                        BuildoseFilterPillChip(
+                          label = if (activeCount > 0) "${facet.label} ($activeCount)" else facet.label,
+                          selected = activeCount > 0,
+                          onClick = {
+                            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            activeFacetSheet = facet
+                          },
+                        )
+                      }
+                    }
+                    Surface(
+                      onClick = {
+                        haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        onToggleViewMode()
+                      },
+                      shape = CircleShape,
+                      color = MaterialTheme.colorScheme.surfaceContainer,
+                      border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                    ) {
+                      Row(
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                      ) {
+                        Icon(
+                          imageVector = if (uiState.isGridView) Icons.Rounded.ViewAgenda else Icons.Rounded.GridView,
+                          contentDescription = if (uiState.isGridView) "Switch to spec list" else "Switch to masonry grid",
+                          tint = MaterialTheme.colorScheme.onSurface,
+                          modifier = Modifier.size(16.dp),
+                        )
+                        Text(
+                          text = if (uiState.isGridView) "List" else "Grid",
+                          style = MaterialTheme.typography.labelMedium,
+                          color = MaterialTheme.colorScheme.onSurface,
+                        )
+                      }
+                    }
+                  }
+                }
+
+                if (uiState.isGridView) {
+                  val leftCol = uiState.products.filterIndexed { index, _ -> index % 2 == 0 }
+                  val rightCol = uiState.products.filterIndexed { index, _ -> index % 2 == 1 }
+                  item(key = "catalog_masonry_grid") {
+                    Row(
+                      modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp),
+                      horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                      Column(
+                        modifier = Modifier.weight(1f),
+                        verticalArrangement = Arrangement.spacedBy(16.dp),
+                      ) {
+                        leftCol.forEach { product ->
+                          val isSaved = product.id in uiState.savedProductIds || product.isFavorited
+                          MaterialPinCard(
+                            product = product,
+                            isSaved = isSaved,
+                            onClick = { onProductClick(product) },
+                            onToggleSave = { onToggleSaved(product.id) },
+                            onLongPress = { quickActionProduct = product },
+                            useSharedElement = true,
+                          )
+                        }
+                      }
+                      Column(
+                        modifier = Modifier.weight(1f),
+                        verticalArrangement = Arrangement.spacedBy(16.dp),
+                      ) {
+                        rightCol.forEach { product ->
+                          val isSaved = product.id in uiState.savedProductIds || product.isFavorited
+                          MaterialPinCard(
+                            product = product,
+                            isSaved = isSaved,
+                            onClick = { onProductClick(product) },
+                            onToggleSave = { onToggleSaved(product.id) },
+                            onLongPress = { quickActionProduct = product },
+                            useSharedElement = true,
+                          )
+                        }
+                      }
+                    }
+                  }
+                } else {
+                  items(uiState.products, key = { it.id }, contentType = { "product" }) { product ->
+                    val isSaved = product.id in uiState.savedProductIds || product.isFavorited
+                    val isCompared = product.id in uiState.compareProductIds
+                    ProductCatalogCard(
+                      product = product,
+                      isSaved = isSaved,
+                      isCompared = isCompared,
+                      activeProjectName = uiState.activeProject?.name,
+                      onClick = { onProductClick(product) },
+                      onToggleSave = {
+                        haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                        onToggleSaved(product.id)
+                      },
+                      onToggleCompare = {
+                        haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        onToggleCompare(product.id)
+                      },
+                      onQuickAddBoq = {
+                        haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        onQuickPinToBoq(product)
+                      },
+                      modifier = Modifier.padding(horizontal = 16.dp),
+                    )
+                  }
                 }
                 if (uiState.isLoadingMore) {
                   item(key = "loading_more") {
@@ -1341,6 +1498,59 @@ private fun MaterialComparisonSheet(
               }
             }
           }
+        }
+      }
+    }
+  }
+}
+
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
+@Composable
+private fun FacetValuePickerSheet(
+  facet: CatalogFacet,
+  selectedValues: List<String>,
+  onToggleValue: (String) -> Unit,
+  onDismiss: () -> Unit,
+) {
+  val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+  ModalBottomSheet(
+    onDismissRequest = onDismiss,
+    sheetState = sheetState,
+    containerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
+    shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
+  ) {
+    Column(
+      modifier = Modifier
+        .fillMaxWidth()
+        .navigationBarsPadding()
+        .padding(horizontal = 20.dp)
+        .padding(bottom = 24.dp),
+      verticalArrangement = Arrangement.spacedBy(14.dp),
+    ) {
+      Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically,
+      ) {
+        Text(
+          text = facet.unit?.takeIf { it.isNotBlank() }?.let { "${facet.label} ($it)" } ?: facet.label,
+          style = MaterialTheme.typography.titleLarge,
+          fontWeight = FontWeight.Bold,
+        )
+        TextButton(onClick = onDismiss) {
+          Text("Done")
+        }
+      }
+      FlowRow(
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+      ) {
+        facet.values.forEach { value ->
+          BuildoseFilterPillChip(
+            label = value,
+            selected = value in selectedValues,
+            onClick = { onToggleValue(value) },
+          )
         }
       }
     }
