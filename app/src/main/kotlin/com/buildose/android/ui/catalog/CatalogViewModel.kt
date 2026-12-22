@@ -15,6 +15,7 @@ import com.buildose.android.data.Result
 import com.buildose.android.data.SavedProductsRepository
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.FlowPreview
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -44,6 +45,8 @@ sealed interface CatalogUiState {
     val isGridView: Boolean = true,
     val facets: List<CatalogFacet> = emptyList(),
     val selectedSpecFilters: Map<String, List<String>> = emptyMap(),
+    val availableSwatchColors: List<String> = emptyList(),
+    val selectedSwatchColors: List<String> = emptyList(),
     val savedProductIds: Set<String> = emptySet(),
     val ideaBoards: List<IdeaBoard> = emptyList(),
     val recentSearches: List<String> = emptyList(),
@@ -65,6 +68,7 @@ private data class CatalogFilterTrigger(
   val sortBy: ProductSortOption,
   val savedOnly: Boolean,
   val specFilters: Map<String, List<String>>,
+  val swatchColors: List<String>,
   val nonce: Int,
 )
 
@@ -79,10 +83,12 @@ class CatalogViewModel(
   val uiState: StateFlow<CatalogUiState> = _uiState.asStateFlow()
 
   private val filterTrigger = MutableStateFlow(
-    CatalogFilterTrigger(null, null, "", ProductSortOption.RELEVANCE, false, emptyMap(), 0),
+    CatalogFilterTrigger(null, null, "", ProductSortOption.RELEVANCE, false, emptyMap(), emptyList(), 0),
   )
   private var isAuthenticated: Boolean = false
   private var triggerNonce = 0
+  private var facetsJob: Job? = null
+  private var loadMoreJob: Job? = null
 
   init {
     observeSavedState()
@@ -120,7 +126,8 @@ class CatalogViewModel(
     brandId: String?,
     search: String?,
   ) {
-    viewModelScope.launch {
+    facetsJob?.cancel()
+    facetsJob = viewModelScope.launch {
       val result = catalogRepository.getCatalogFacets(
         categoryId = categoryId,
         brandId = brandId,
@@ -164,6 +171,7 @@ class CatalogViewModel(
                 search = req.search,
                 sortBy = req.sortBy,
                 specFilters = req.specFilters,
+                swatchColors = req.swatchColors,
               )
             }
             emit(result)
@@ -173,9 +181,15 @@ class CatalogViewModel(
           val latest = _uiState.value as? CatalogUiState.Success ?: return@collectLatest
           _uiState.value = when (result) {
             is Result.Success -> {
+              val dynamicSwatches = result.data.products
+                .flatMap { it.skus }
+                .mapNotNull { it.swatchColorHex?.trim()?.takeIf { h -> h.startsWith("#") && (h.length == 7 || h.length == 9) } }
+                .distinct()
+                .take(12)
               val updated = latest.copy(
                 products = result.data.products,
                 totalCount = result.data.totalCount,
+                availableSwatchColors = if (latest.selectedSwatchColors.isEmpty()) dynamicSwatches else latest.availableSwatchColors,
                 isRefreshingProducts = false,
                 isLoadingMore = false,
                 hasNextPage = result.data.hasNextPage,
@@ -297,7 +311,8 @@ class CatalogViewModel(
     if (current.savedOnly || current.isLoadingMore || !current.hasNextPage) return
     val cursor = current.endCursor ?: return
 
-    viewModelScope.launch {
+    loadMoreJob?.cancel()
+    loadMoreJob = viewModelScope.launch {
       _uiState.value = current.copy(isLoadingMore = true)
       val result = catalogRepository.searchProducts(
         categoryId = current.selectedSubcategoryId ?: current.selectedCategoryId,
@@ -424,6 +439,18 @@ class CatalogViewModel(
     emitTrigger(updated)
   }
 
+  fun toggleSwatchColor(hex: String) {
+    val current = _uiState.value as? CatalogUiState.Success ?: return
+    val next = if (hex in current.selectedSwatchColors) {
+      current.selectedSwatchColors - hex
+    } else {
+      current.selectedSwatchColors + hex
+    }
+    val updated = current.copy(selectedSwatchColors = next, savedOnly = false)
+    _uiState.value = updated
+    emitTrigger(updated)
+  }
+
   fun clearSpecFilters() {
     val current = _uiState.value as? CatalogUiState.Success ?: return
     val updated = current.copy(selectedSpecFilters = emptyMap())
@@ -497,6 +524,7 @@ class CatalogViewModel(
       searchQuery = "",
       sortBy = ProductSortOption.RELEVANCE,
       selectedSpecFilters = emptyMap(),
+      selectedSwatchColors = emptyList(),
       savedOnly = false,
     )
     _uiState.value = updated
@@ -525,6 +553,7 @@ class CatalogViewModel(
       sortBy = state.sortBy,
       savedOnly = state.savedOnly,
       specFilters = state.selectedSpecFilters,
+      swatchColors = state.selectedSwatchColors,
       nonce = triggerNonce,
     )
   }

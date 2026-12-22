@@ -1,0 +1,47 @@
+# Detekt 2.x starter configuration for Buildose Android (Kotlin + Jetpack Compose)
+# Tuned for high-signal bugs, performance, and Compose rules.
+
+config:
+  validation: true
+  warningsAsErrors: false
+
+build:
+  maxIssues: 0
+
+Compose:
+  ComposableNaming:
+    active: true
+  ModifierMissing:
+    active: true
+    ignoreAnnotated: ["Preview"]
+  MutableStateParam:
+    active: true
+  RememberMissing:
+    active: true
+  MultipleEmitters:
+    active: true
+  ParameterOrder:
+    active: true
+  ContentEmitterReturningValues:
+    active: true
+
+complexity:
+  LongMethod:
+    active: false
+  LongParameterList:
+    active: false
+  CyclomaticComplexMethod:
+    active: false
+  TooManyFunctions:
+    active: false
+
+style:
+  MagicNumber:
+    active: false
+  MaxLineLength:
+    active: true
+    maxLineLength: 140
+  ReturnCount:
+    active: false
+  WildcardImport:
+    active: true

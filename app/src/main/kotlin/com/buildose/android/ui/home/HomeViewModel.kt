@@ -20,6 +20,7 @@ import com.buildose.android.data.Result
 import com.buildose.android.data.SavedProductsRepository
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.FlowPreview
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -90,6 +91,8 @@ class HomeViewModel(
 
   private var isAuthenticated: Boolean = false
   private var triggerNonce = 0
+  private var personalizedJob: Job? = null
+  private var loadMoreJob: Job? = null
 
   init {
     observeSavedState()
@@ -120,16 +123,17 @@ class HomeViewModel(
     viewModelScope.launch {
       repo.recentlyViewedIds.collectLatest { viewed ->
         val current = _uiState.value as? HomeUiState.Success ?: return@collectLatest
+        // Only update the ID list here; defer network refresh of the personalized rail
+        // to loadHome()/refresh() so opening a product never triggers background Home recomposition
+        // while the user is navigating or popping back.
         _uiState.value = current.copy(recentlyViewedIds = viewed)
-        if (viewed.isNotEmpty() && current.personalizedSource?.id != viewed.first()) {
-          loadPersonalizedRail(viewed.first())
-        }
       }
     }
   }
 
   private fun loadPersonalizedRail(seedProductId: String) {
-    viewModelScope.launch {
+    personalizedJob?.cancel()
+    personalizedJob = viewModelScope.launch {
       if (isAuthenticated) {
         val forYouRes = catalogRepository.getForYou(first = 12)
         if (forYouRes is Result.Success && forYouRes.data.products.isNotEmpty()) {
@@ -290,7 +294,8 @@ class HomeViewModel(
     if (current.isLoadingMore || !current.hasNextPage) return
     val cursor = current.endCursor ?: return
 
-    viewModelScope.launch {
+    loadMoreJob?.cancel()
+    loadMoreJob = viewModelScope.launch {
       _uiState.value = current.copy(isLoadingMore = true)
       val result = catalogRepository.searchProducts(
         categoryId = current.selectedSubcategoryId ?: current.selectedCategoryId,

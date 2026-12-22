@@ -3,6 +3,8 @@ package com.buildose.android
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.ExperimentalSharedTransitionApi
 import androidx.compose.animation.SharedTransitionLayout
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
@@ -58,12 +60,14 @@ import androidx.navigation3.runtime.NavKey
 import androidx.navigation3.runtime.entryProvider
 import androidx.navigation3.ui.LocalNavAnimatedContentScope
 import androidx.navigation3.ui.NavDisplay
+import com.buildose.android.di.BuildoseApplication
 import com.buildose.android.navigation.BuildoseNavigator
 import com.buildose.android.navigation.rememberBuildoseNavigationState
 import com.buildose.android.ui.account.AccountScreen
 import com.buildose.android.ui.auth.LoginScreen
 import com.buildose.android.ui.catalog.BrandDetailScreen
 import com.buildose.android.ui.catalog.CatalogScreen
+import com.buildose.android.ui.catalog.IdeaBoardsScreen
 import com.buildose.android.ui.catalog.ProductDetailScreen
 import com.buildose.android.ui.components.LocalAnimatedVisibilityScope
 import com.buildose.android.ui.components.LocalSharedTransitionScope
@@ -228,8 +232,10 @@ fun MainNavigation(
           .weight(1f)
           .fillMaxSize(),
       ) {
-        val spatialSpec = MaterialTheme.motionScheme.defaultSpatialSpec<IntOffset>()
-        val effectsSpec = MaterialTheme.motionScheme.defaultEffectsSpec<Float>()
+        val pushSlideSpec = tween<IntOffset>(durationMillis = 180, easing = FastOutSlowInEasing)
+        val popSlideSpec = tween<IntOffset>(durationMillis = 150, easing = FastOutSlowInEasing)
+        val pushFadeSpec = tween<Float>(durationMillis = 140)
+        val popFadeSpec = tween<Float>(durationMillis = 120)
 
         SharedTransitionLayout {
           CompositionLocalProvider(LocalSharedTransitionScope provides this) {
@@ -260,11 +266,7 @@ fun MainNavigation(
                       navigator.navigate(Catalog)
                     },
                     onOpenSaved = {
-                      requestedCategoryId = null
-                      requestedBrandId = null
-                      requestedSavedOnly = true
-                      catalogFilterNonce++
-                      navigator.navigate(Catalog)
+                      navigator.navigate(IdeaBoards)
                     },
                     onOpenProjects = { navigator.navigate(Projects) },
                     onOpenRfqs = {
@@ -357,6 +359,7 @@ fun MainNavigation(
                   AccountScreen(
                     onBack = { navigator.goBack() },
                     onLogout = {
+                      BuildoseApplication.getContainer().clearSessionCaches()
                       navigator.resetTo(Home)
                       onLogout()
                     },
@@ -416,6 +419,20 @@ fun MainNavigation(
                   )
                 }
               }
+              entry<IdeaBoards> {
+                IdeaBoardsScreen(
+                  isAuthenticated = isAuthenticated,
+                  onBack = { navigator.goBack() },
+                  onOpenProduct = { nextId -> navigator.navigate(ProductDetail(nextId)) },
+                  onOpenAllSaved = {
+                    requestedCategoryId = null
+                    requestedBrandId = null
+                    requestedSavedOnly = true
+                    catalogFilterNonce++
+                    navigator.navigate(Catalog)
+                  },
+                )
+              }
               entry<RfqDetail> { key ->
                 if (isAuthenticated) {
                   RfqDetailScreen(
@@ -442,16 +459,26 @@ fun MainNavigation(
               entries = navigationState.toDecoratedEntries(entryProvider),
               onBack = { navigator.goBack() },
               transitionSpec = {
-                (slideInHorizontally(spatialSpec) { it / 6 } + fadeIn(effectsSpec)) togetherWith
-                  (slideOutHorizontally(spatialSpec) { -it / 6 } + fadeOut(effectsSpec))
+                val isTabSwitch = initialState.key in TOP_LEVEL_KEYS && targetState.key in TOP_LEVEL_KEYS
+                if (isTabSwitch) {
+                  fadeIn(tween(90)) togetherWith fadeOut(tween(60))
+                } else {
+                  (slideInHorizontally(pushSlideSpec) { it / 8 } + fadeIn(pushFadeSpec)) togetherWith
+                    (slideOutHorizontally(pushSlideSpec) { -it / 10 } + fadeOut(popFadeSpec))
+                }
               },
               popTransitionSpec = {
-                (slideInHorizontally(spatialSpec) { -it / 6 } + fadeIn(effectsSpec)) togetherWith
-                  (slideOutHorizontally(spatialSpec) { it / 6 } + fadeOut(effectsSpec))
+                val isTabSwitch = initialState.key in TOP_LEVEL_KEYS && targetState.key in TOP_LEVEL_KEYS
+                if (isTabSwitch) {
+                  fadeIn(tween(90)) togetherWith fadeOut(tween(60))
+                } else {
+                  (slideInHorizontally(popSlideSpec) { -it / 10 } + fadeIn(pushFadeSpec)) togetherWith
+                    (slideOutHorizontally(popSlideSpec) { it / 8 } + fadeOut(popFadeSpec))
+                }
               },
               predictivePopTransitionSpec = {
-                (slideInHorizontally(spatialSpec) { -it / 6 } + fadeIn(effectsSpec)) togetherWith
-                  (slideOutHorizontally(spatialSpec) { it / 6 } + fadeOut(effectsSpec))
+                (slideInHorizontally(popSlideSpec) { -it / 10 } + fadeIn(pushFadeSpec)) togetherWith
+                  (slideOutHorizontally(popSlideSpec) { it / 8 } + fadeOut(popFadeSpec))
               },
             )
           }

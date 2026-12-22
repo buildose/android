@@ -11,6 +11,7 @@ import com.buildose.android.data.ProjectsRepository
 import com.buildose.android.data.RelatedFilterMode
 import com.buildose.android.data.Result
 import com.buildose.android.data.SavedProductsRepository
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -47,6 +48,7 @@ class ProductDetailViewModel(
   val uiState: StateFlow<ProductDetailUiState> = _uiState.asStateFlow()
 
   private var isAuthenticated: Boolean = false
+  private var relatedJob: Job? = null
 
   init {
     savedProductsRepository?.recordViewed(productId)
@@ -114,7 +116,8 @@ class ProductDetailViewModel(
   }
 
   private fun loadRelatedFor(product: ProductItem, mode: RelatedFilterMode) {
-    viewModelScope.launch {
+    relatedJob?.cancel()
+    relatedJob = viewModelScope.launch {
       val brandDeferred = async {
         catalogRepository.getRelatedProducts(product.id, RelatedFilterMode.BRAND, first = 12)
       }

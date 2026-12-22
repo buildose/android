@@ -93,4 +93,35 @@ class BuildoseNavigatorTest {
     assertEquals(Home, navigator.state.topLevelRoute)
     assertEquals(listOf<NavKey>(Catalog), navigator.state.backStacks[Catalog]?.toList())
   }
+
+  @Test
+  fun navigate_deduplicatesExistingSubRouteOnStack() {
+    val navigator = createNavigator()
+
+    navigator.navigate(Catalog)
+    navigator.navigate(ProductDetail("p1"))
+    navigator.navigate(ProductDetail("p2"))
+    navigator.navigate(ProductDetail("p3"))
+    navigator.navigate(ProductDetail("p1"))
+
+    assertEquals(
+      listOf<NavKey>(Catalog, ProductDetail("p1")),
+      navigator.state.backStacks[Catalog]?.toList(),
+    )
+  }
+
+  @Test
+  fun navigate_capsSubRouteDepthToMaxStackSize() {
+    val navigator = createNavigator()
+
+    navigator.navigate(Home)
+    repeat(10) { idx ->
+      navigator.navigate(ProductDetail("p$idx"))
+    }
+
+    val stack = navigator.state.backStacks[Home]?.toList().orEmpty()
+    assertEquals(BuildoseNavigator.MAX_STACK_SIZE, stack.size)
+    assertEquals(Home, stack.first())
+    assertEquals(ProductDetail("p9"), stack.last())
+  }
 }

@@ -1,9 +1,8 @@
 package com.buildose.android.ui.components
 
 import androidx.compose.animation.ExperimentalSharedTransitionApi
-import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
@@ -103,11 +102,8 @@ fun MaterialPinCard(
 ) {
   val haptics = LocalHapticFeedback.current
   val heartScale by animateFloatAsState(
-    targetValue = if (isSaved) 1.12f else 1f,
-    animationSpec = spring(
-      dampingRatio = Spring.DampingRatioMediumBouncy,
-      stiffness = Spring.StiffnessMedium,
-    ),
+    targetValue = if (isSaved) 1.1f else 1f,
+    animationSpec = tween(durationMillis = 100),
     label = "pin_save_scale",
   )
 

@@ -58,6 +58,10 @@ jobs:
       - name: Run Android Lint
         run: ./gradlew lintDebug
 
+      - name: Check formatting (Spotless) and static analysis (Detekt)
+        continue-on-error: true
+        run: ./gradlew :app:spotlessCheck :app:detekt
+
       - name: Assemble debug APK
         run: ./gradlew assembleDebug
 

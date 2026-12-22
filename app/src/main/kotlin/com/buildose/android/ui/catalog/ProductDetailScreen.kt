@@ -1005,45 +1005,33 @@ internal fun ProductDetailScreenContent(
                 }
               }
 
-              val leftCol = uiState.relatedProducts.filterIndexed { index, _ -> index % 2 == 0 }
-              val rightCol = uiState.relatedProducts.filterIndexed { index, _ -> index % 2 == 1 }
               if (uiState.relatedProducts.isNotEmpty()) {
-                item(key = "more_like_this_masonry") {
+                val relatedRows = uiState.relatedProducts.chunked(2)
+                items(
+                  items = relatedRows,
+                  key = { pair -> "rel_row_${pair.joinToString("_") { it.id }}" },
+                  contentType = { "related_pin_row" },
+                ) { pair ->
                   Row(
                     modifier = Modifier
                       .fillMaxWidth()
                       .padding(horizontal = 16.dp),
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    verticalAlignment = Alignment.Top,
                   ) {
-                    Column(
-                      modifier = Modifier.weight(1f),
-                      verticalArrangement = Arrangement.spacedBy(16.dp),
-                    ) {
-                      leftCol.forEach { item ->
-                        val itemSaved = item.id in uiState.savedProductIds || item.isFavorited
-                        MaterialPinCard(
-                          product = item,
-                          isSaved = itemSaved,
-                          onClick = { onOpenProduct(item.id) },
-                          onToggleSave = { onToggleSaveProduct(item.id) },
-                          onLongPress = { quickActionProduct = item },
-                        )
-                      }
+                    pair.forEach { item ->
+                      val itemSaved = item.id in uiState.savedProductIds || item.isFavorited
+                      MaterialPinCard(
+                        product = item,
+                        isSaved = itemSaved,
+                        onClick = { onOpenProduct(item.id) },
+                        onToggleSave = { onToggleSaveProduct(item.id) },
+                        onLongPress = { quickActionProduct = item },
+                        modifier = Modifier.weight(1f),
+                      )
                     }
-                    Column(
-                      modifier = Modifier.weight(1f),
-                      verticalArrangement = Arrangement.spacedBy(16.dp),
-                    ) {
-                      rightCol.forEach { item ->
-                        val itemSaved = item.id in uiState.savedProductIds || item.isFavorited
-                        MaterialPinCard(
-                          product = item,
-                          isSaved = itemSaved,
-                          onClick = { onOpenProduct(item.id) },
-                          onToggleSave = { onToggleSaveProduct(item.id) },
-                          onLongPress = { quickActionProduct = item },
-                        )
-                      }
+                    if (pair.size == 1) {
+                      Spacer(modifier = Modifier.weight(1f))
                     }
                   }
                 }

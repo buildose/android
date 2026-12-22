@@ -55,19 +55,20 @@ class BuildoseNavigationState(
   fun toDecoratedEntries(
     entryProvider: (NavKey) -> NavEntry<NavKey>,
   ): List<NavEntry<NavKey>> {
-    val decoratedEntries = backStacks.mapValues { (_, stack) ->
-      val decorators = listOf(
-        rememberSaveableStateHolderNavEntryDecorator<NavKey>(),
-        rememberViewModelStoreNavEntryDecorator<NavKey>(),
-      )
+    val routesInUse = getTopLevelRoutesInUse()
+    return routesInUse.flatMap { topKey ->
+      val stack = backStacks[topKey] ?: return@flatMap emptyList()
+      val saveableDecorator = rememberSaveableStateHolderNavEntryDecorator<NavKey>()
+      val viewModelDecorator = rememberViewModelStoreNavEntryDecorator<NavKey>()
+      val decorators = remember(topKey, saveableDecorator, viewModelDecorator) {
+        listOf(saveableDecorator, viewModelDecorator)
+      }
       rememberDecoratedNavEntries(
         backStack = stack,
         entryDecorators = decorators,
         entryProvider = entryProvider,
       )
     }
-
-    return getTopLevelRoutesInUse().flatMap { decoratedEntries[it] ?: emptyList() }
   }
 
   private fun getTopLevelRoutesInUse(): List<NavKey> =
@@ -94,8 +95,27 @@ class BuildoseNavigator(val state: BuildoseNavigationState) {
         state.topLevelRoute = route
       }
     } else {
-      state.backStacks[state.topLevelRoute]?.add(route)
+      val stack = state.backStacks[state.topLevelRoute] ?: return
+      // Avoid stacking duplicate detail screens during rabbit-hole browsing.
+      if (stack.lastOrNull() == route) return
+      val existingIndex = stack.indexOf(route)
+      if (existingIndex > 0) {
+        while (stack.size > existingIndex + 1) {
+          stack.removeLastOrNull()
+        }
+        return
+      }
+      stack.add(route)
+      // Cap sub-route depth so deep exploration never grows ViewModel/SavedState memory unboundedly.
+      while (stack.size > MAX_STACK_SIZE) {
+        stack.removeAt(1)
+      }
     }
+  }
+
+  companion object {
+    /** 1 root tab entry + up to 6 detail entries (e.g. ProductDetail rabbit-hole). */
+    const val MAX_STACK_SIZE = 7
   }
 
   fun goBack() {

@@ -280,6 +280,21 @@ mutation RemoveProductFromBoard($input: RemoveProductFromBoardInput!) {
   }
 }
 
+mutation RenameIdeaBoard($input: RenameIdeaBoardInput!) {
+  renameIdeaBoard(input: $input) {
+    ideaBoard {
+      id
+      name
+      projectId
+      products {
+        id
+      }
+    }
+    success
+    errors
+  }
+}
+
 mutation DeleteIdeaBoard($input: DeleteIdeaBoardInput!) {
   deleteIdeaBoard(input: $input) {
     success
@@ -294,6 +309,7 @@ query GetProductsSearch(
   $featured: Boolean
   $sortBy: ProductSortEnum = RELEVANCE
   $specFilters: [SpecFilterInput!]
+  $swatchColors: [String!]
   $first: Int = 30
   $after: String
 ) {
@@ -305,6 +321,7 @@ query GetProductsSearch(
     includeSubcategories: true
     sortBy: $sortBy
     specFilters: $specFilters
+    swatchColors: $swatchColors
     first: $first
     after: $after
   ) {

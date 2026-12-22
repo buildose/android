@@ -251,7 +251,11 @@ internal fun BrandDetailScreenContent(
               onOpenWebsite = brand.website?.let { url ->
                 {
                   val normalized = if (url.startsWith("http")) url else "https://$url"
-                  runCatching { uriHandler.openUri(normalized) }
+                  try {
+                    uriHandler.openUri(normalized)
+                  } catch (_: Exception) {
+                    // Ignore invalid or unhandled external URLs.
+                  }
                 }
               },
             )

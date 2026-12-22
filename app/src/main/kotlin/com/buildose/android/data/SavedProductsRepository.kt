@@ -243,6 +243,37 @@ class SavedProductsRepository(
     }
   }
 
+  fun renameBoard(boardId: String, newName: String, isAuthenticated: Boolean = false) {
+    val clean = newName.trim()
+    if (clean.isEmpty()) return
+    val updated = _ideaBoards.value.map { board ->
+      if (board.id == boardId) board.copy(name = clean) else board
+    }
+    _ideaBoards.value = updated
+    scope.launch {
+      persistBoards(updated)
+      if (isAuthenticated) {
+        val res = catalogRepository.renameIdeaBoard(boardId, clean)
+        if (res is Result.Success) {
+          val reconciled = _ideaBoards.value.map { if (it.id == boardId) res.data else it }
+          _ideaBoards.value = reconciled
+          persistBoards(reconciled)
+        }
+      }
+    }
+  }
+
+  fun deleteBoard(boardId: String, isAuthenticated: Boolean = false) {
+    val updated = _ideaBoards.value.filterNot { it.id == boardId }
+    _ideaBoards.value = updated
+    scope.launch {
+      persistBoards(updated)
+      if (isAuthenticated) {
+        catalogRepository.deleteIdeaBoard(boardId)
+      }
+    }
+  }
+
   fun boardsContaining(productId: String): List<IdeaBoard> =
     _ideaBoards.value.filter { productId in it.productIds }
 

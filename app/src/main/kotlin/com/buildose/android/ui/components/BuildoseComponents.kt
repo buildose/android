@@ -47,7 +47,9 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -67,6 +69,7 @@ import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import coil.memory.MemoryCache
 import coil.request.ImageRequest
+import coil.size.Precision
 import com.buildose.android.R
 import com.buildose.android.ui.theme.BuildoseBandInk
 import com.buildose.android.ui.theme.BuildoseBandSurface
@@ -243,24 +246,29 @@ fun BuildoseMaterialThumbnail(
     if (!imageUrl.isNullOrBlank()) {
       val context = LocalContext.current
       val usePlaceholder = !placeholderUrl.isNullOrBlank() && placeholderUrl != imageUrl
+      var fullImageLoaded by remember(imageUrl) { mutableStateOf(!usePlaceholder) }
       val imageRequest = remember(context, imageUrl, placeholderUrl) {
         ImageRequest.Builder(context)
           .data(imageUrl)
+          .precision(Precision.INEXACT)
+          .allowRgb565(true)
           .apply {
             if (usePlaceholder) {
               // Keep the warm listing thumbnail visible while full-res loads (no blank gap).
-              placeholderMemoryCacheKey(MemoryCache.Key(placeholderUrl!!))
+              placeholderMemoryCacheKey(MemoryCache.Key(placeholderUrl))
               crossfade(false)
             } else {
-              crossfade(150)
+              crossfade(80)
             }
           }
           .build()
       }
-      if (usePlaceholder) {
+      if (usePlaceholder && !fullImageLoaded) {
         val placeholderRequest = remember(context, placeholderUrl) {
           ImageRequest.Builder(context)
             .data(placeholderUrl)
+            .precision(Precision.INEXACT)
+            .allowRgb565(true)
             .crossfade(false)
             .build()
         }
@@ -275,6 +283,7 @@ fun BuildoseMaterialThumbnail(
         model = imageRequest,
         contentDescription = contentDescription,
         contentScale = ContentScale.Crop,
+        onSuccess = { fullImageLoaded = true },
         modifier = Modifier.fillMaxSize(),
       )
     } else {

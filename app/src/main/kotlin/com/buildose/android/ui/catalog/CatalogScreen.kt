@@ -198,6 +198,7 @@ fun CatalogScreen(
     onToggleSaved = { viewModel.toggleSaved(it) },
     onToggleViewMode = { viewModel.toggleViewMode() },
     onToggleSpecFilterValue = { key, value -> viewModel.toggleSpecFilterValue(key, value) },
+    onToggleSwatchColor = { hex -> viewModel.toggleSwatchColor(hex) },
     onToggleProductInBoard = { boardId, productId -> viewModel.toggleProductInBoard(boardId, productId) },
     onCreateBoardAndSave = { name, productId -> viewModel.createBoardAndSave(name, productId) },
     onToggleCompare = { viewModel.toggleCompare(it) },
@@ -231,6 +232,7 @@ internal fun CatalogScreenContent(
   onToggleSaved: (String) -> Unit = {},
   onToggleViewMode: () -> Unit = {},
   onToggleSpecFilterValue: (String, String) -> Unit = { _, _ -> },
+  onToggleSwatchColor: (String) -> Unit = {},
   onToggleProductInBoard: (String, String) -> Unit = { _, _ -> },
   onCreateBoardAndSave: (String, String) -> Unit = { _, _ -> },
   onToggleCompare: (String) -> Unit = {},
@@ -589,6 +591,20 @@ internal fun CatalogScreenContent(
                           },
                         )
                       }
+                      items(uiState.availableSwatchColors, key = { "swatch_$it" }) { hex ->
+                        val selected = hex in uiState.selectedSwatchColors
+                        BuildoseFilterPillChip(
+                          label = hex.uppercase(),
+                          selected = selected,
+                          leadingIcon = {
+                            BuildoseSwatchDot(hex = hex, size = 12.dp)
+                          },
+                          onClick = {
+                            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            onToggleSwatchColor(hex)
+                          },
+                        )
+                      }
                     }
                     Surface(
                       onClick = {
@@ -621,46 +637,33 @@ internal fun CatalogScreenContent(
                 }
 
                 if (uiState.isGridView) {
-                  val leftCol = uiState.products.filterIndexed { index, _ -> index % 2 == 0 }
-                  val rightCol = uiState.products.filterIndexed { index, _ -> index % 2 == 1 }
-                  item(key = "catalog_masonry_grid") {
+                  val productRows = uiState.products.chunked(2)
+                  items(
+                    items = productRows,
+                    key = { pair -> "grid_row_${pair.joinToString("_") { it.id }}" },
+                    contentType = { "catalog_pin_row" },
+                  ) { pair ->
                     Row(
                       modifier = Modifier
                         .fillMaxWidth()
                         .padding(horizontal = 16.dp),
                       horizontalArrangement = Arrangement.spacedBy(12.dp),
+                      verticalAlignment = Alignment.Top,
                     ) {
-                      Column(
-                        modifier = Modifier.weight(1f),
-                        verticalArrangement = Arrangement.spacedBy(16.dp),
-                      ) {
-                        leftCol.forEach { product ->
-                          val isSaved = product.id in uiState.savedProductIds || product.isFavorited
-                          MaterialPinCard(
-                            product = product,
-                            isSaved = isSaved,
-                            onClick = { onProductClick(product) },
-                            onToggleSave = { onToggleSaved(product.id) },
-                            onLongPress = { quickActionProduct = product },
-                            useSharedElement = true,
-                          )
-                        }
+                      pair.forEach { product ->
+                        val isSaved = product.id in uiState.savedProductIds || product.isFavorited
+                        MaterialPinCard(
+                          product = product,
+                          isSaved = isSaved,
+                          onClick = { onProductClick(product) },
+                          onToggleSave = { onToggleSaved(product.id) },
+                          onLongPress = { quickActionProduct = product },
+                          useSharedElement = true,
+                          modifier = Modifier.weight(1f),
+                        )
                       }
-                      Column(
-                        modifier = Modifier.weight(1f),
-                        verticalArrangement = Arrangement.spacedBy(16.dp),
-                      ) {
-                        rightCol.forEach { product ->
-                          val isSaved = product.id in uiState.savedProductIds || product.isFavorited
-                          MaterialPinCard(
-                            product = product,
-                            isSaved = isSaved,
-                            onClick = { onProductClick(product) },
-                            onToggleSave = { onToggleSaved(product.id) },
-                            onLongPress = { quickActionProduct = product },
-                            useSharedElement = true,
-                          )
-                        }
+                      if (pair.size == 1) {
+                        Spacer(modifier = Modifier.weight(1f))
                       }
                     }
                   }

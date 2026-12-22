@@ -18,6 +18,7 @@ import com.buildose.android.graphql.GetProductsQuery
 import com.buildose.android.graphql.GetProductsSearchQuery
 import com.buildose.android.graphql.GetRelatedProductsQuery
 import com.buildose.android.graphql.RemoveProductFromBoardMutation
+import com.buildose.android.graphql.RenameIdeaBoardMutation
 import com.buildose.android.graphql.ToggleFavoriteProductMutation
 import com.buildose.android.graphql.type.AddProductToBoardInput
 import com.buildose.android.graphql.type.AddProjectSkuInput
@@ -28,6 +29,7 @@ import com.buildose.android.graphql.type.DeleteIdeaBoardInput
 import com.buildose.android.graphql.type.ProductSortEnum
 import com.buildose.android.graphql.type.RelatedProductModeEnum
 import com.buildose.android.graphql.type.RemoveProductFromBoardInput
+import com.buildose.android.graphql.type.RenameIdeaBoardInput
 import com.buildose.android.graphql.type.SpecFilterInput
 import com.buildose.android.graphql.type.ToggleFavoriteProductInput
 import kotlinx.coroutines.Dispatchers
@@ -37,8 +39,8 @@ import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+import android.util.LruCache
 import kotlinx.serialization.json.doubleOrNull
-import java.util.concurrent.ConcurrentHashMap
 
 data class CatalogFiltersData(
   val categories: List<CatalogCategory>,
@@ -59,6 +61,7 @@ private data class SearchCacheKey(
   val search: String?,
   val sortBy: ProductSortOption,
   val specFilters: Map<String, List<String>>,
+  val swatchColors: List<String>,
   val after: String?,
 )
 
@@ -67,8 +70,24 @@ class CatalogRepository(
 ) {
   @Volatile
   private var cachedFilters: CatalogFiltersData? = null
-  private val searchCache = ConcurrentHashMap<SearchCacheKey, CatalogSearchResult>()
-  private val productSummaryCache = ConcurrentHashMap<String, ProductItem>()
+  private val searchCache = LruCache<SearchCacheKey, CatalogSearchResult>(MAX_SEARCH_CACHE_ENTRIES)
+  private val productSummaryCache = LruCache<String, ProductItem>(MAX_PRODUCT_CACHE_ENTRIES)
+
+  fun trimCaches() {
+    searchCache.trimToSize(MAX_SEARCH_CACHE_ENTRIES / 2)
+    productSummaryCache.trimToSize(MAX_PRODUCT_CACHE_ENTRIES / 2)
+  }
+
+  fun clearCaches() {
+    cachedFilters = null
+    searchCache.evictAll()
+    productSummaryCache.evictAll()
+  }
+
+  companion object {
+    private const val MAX_SEARCH_CACHE_ENTRIES = 20
+    private const val MAX_PRODUCT_CACHE_ENTRIES = 150
+  }
 
   fun getCachedFilters(): CatalogFiltersData? = cachedFilters
 
@@ -98,7 +117,7 @@ class CatalogRepository(
         val items = withContext(Dispatchers.Default) {
           brand.products.nodes.map { it.toProductItem() }
         }
-        items.forEach { productSummaryCache[it.id] = it }
+        items.forEach { productSummaryCache.put(it.id, it) }
         Result.Success(
           BrandDetailData(
             id = brand.id,
@@ -136,6 +155,7 @@ class CatalogRepository(
     search: String? = null,
     sortBy: ProductSortOption = ProductSortOption.RELEVANCE,
     specFilters: Map<String, List<String>> = emptyMap(),
+    swatchColors: List<String> = emptyList(),
     after: String? = null,
   ): CatalogSearchResult? {
     val key = SearchCacheKey(
@@ -144,6 +164,7 @@ class CatalogRepository(
       search = search?.trim()?.takeIf { it.isNotBlank() },
       sortBy = sortBy,
       specFilters = specFilters.filterValues { it.isNotEmpty() },
+      swatchColors = swatchColors.sorted(),
       after = after,
     )
     return searchCache[key]
@@ -255,12 +276,14 @@ class CatalogRepository(
     search: String? = null,
     sortBy: ProductSortOption = ProductSortOption.RELEVANCE,
     specFilters: Map<String, List<String>> = emptyMap(),
+    swatchColors: List<String> = emptyList(),
     featuredOnly: Boolean = false,
     first: Int = 30,
     after: String? = null,
   ): Result<CatalogSearchResult> {
     val cleanSearch = search?.trim()?.takeIf { it.isNotBlank() }
     val normalizedSpecs = specFilters.filterValues { it.isNotEmpty() }
+    val normalizedColors = swatchColors.map { it.trim() }.filter { it.isNotBlank() }.distinct().sorted()
     val gqlSpecFilters = normalizedSpecs.entries.map { (slug, values) ->
       SpecFilterInput(attributeSlug = slug, values = values)
     }.takeIf { it.isNotEmpty() }
@@ -279,6 +302,7 @@ class CatalogRepository(
         featured = Optional.presentIfNotNull(if (featuredOnly) true else null),
         sortBy = Optional.present(gqlSort),
         specFilters = Optional.presentIfNotNull(gqlSpecFilters),
+        swatchColors = Optional.presentIfNotNull(normalizedColors.takeIf { it.isNotEmpty() }),
         first = Optional.present(first),
         after = Optional.presentIfNotNull(after),
       )
@@ -290,7 +314,7 @@ class CatalogRepository(
         val items = withContext(Dispatchers.Default) {
           conn?.nodes?.map { it.toProductItem() } ?: emptyList()
         }
-        items.forEach { productSummaryCache[it.id] = it }
+        items.forEach { productSummaryCache.put(it.id, it) }
         val result = CatalogSearchResult(
           products = items,
           totalCount = items.size,
@@ -298,7 +322,10 @@ class CatalogRepository(
           endCursor = conn?.pageInfo?.endCursor,
         )
         if (!featuredOnly) {
-          searchCache[SearchCacheKey(categoryId, brandId, cleanSearch, sortBy, normalizedSpecs, after)] = result
+          searchCache.put(
+            SearchCacheKey(categoryId, brandId, cleanSearch, sortBy, normalizedSpecs, normalizedColors, after),
+            result,
+          )
         }
         Result.Success(result)
       }
@@ -337,7 +364,7 @@ class CatalogRepository(
         val items = withContext(Dispatchers.Default) {
           conn?.nodes?.map { it.toProductItem() } ?: emptyList()
         }
-        items.forEach { productSummaryCache[it.id] = it }
+        items.forEach { productSummaryCache.put(it.id, it) }
         Result.Success(
           CatalogSearchResult(
             products = items,
@@ -370,7 +397,7 @@ class CatalogRepository(
         val items = withContext(Dispatchers.Default) {
           conn?.nodes?.map { it.toProductItem() } ?: emptyList()
         }
-        items.forEach { productSummaryCache[it.id] = it }
+        items.forEach { productSummaryCache.put(it.id, it) }
         Result.Success(
           CatalogSearchResult(
             products = items,
@@ -504,6 +531,37 @@ class CatalogRepository(
     }
   }
 
+  suspend fun renameIdeaBoard(boardId: String, name: String): Result<IdeaBoard> {
+    return try {
+      val response = apolloClient.mutation(
+        RenameIdeaBoardMutation(
+          input = RenameIdeaBoardInput(id = boardId, name = name),
+        ),
+      ).execute()
+      if (response.hasErrors()) {
+        Result.Failure(Exception(response.errors?.firstOrNull()?.message ?: "GraphQL error"))
+      } else {
+        val payload = response.data?.renameIdeaBoard
+        val errors = payload?.errors.orEmpty()
+        val board = payload?.ideaBoard
+        if (errors.isNotEmpty() || board == null) {
+          Result.Failure(Exception(errors.joinToString(", ").ifBlank { "Unable to rename board" }))
+        } else {
+          Result.Success(
+            IdeaBoard(
+              id = board.id,
+              name = board.name,
+              productIds = board.products.map { it.id },
+              projectId = board.projectId,
+            ),
+          )
+        }
+      }
+    } catch (e: Exception) {
+      Result.Failure(e)
+    }
+  }
+
   suspend fun deleteIdeaBoard(boardId: String): Result<Unit> {
     return try {
       val response = apolloClient.mutation(
@@ -548,7 +606,7 @@ class CatalogRepository(
         val items = withContext(Dispatchers.Default) {
           response.data?.products?.nodes?.map { it.toProductItem() } ?: emptyList()
         }
-        items.forEach { productSummaryCache[it.id] = it }
+        items.forEach { productSummaryCache.put(it.id, it) }
         Result.Success(items)
       }
     } catch (e: Exception) {
@@ -565,7 +623,7 @@ class CatalogRepository(
         val product = response.data?.product
           ?: return Result.Failure(Exception("Product not found"))
         val item = product.toProductItem()
-        productSummaryCache[item.id] = item
+        productSummaryCache.put(item.id, item)
         Result.Success(item)
       }
     } catch (e: Exception) {
@@ -591,7 +649,7 @@ class CatalogRepository(
         val conn = response.data?.productsByIds ?: break
         val page = conn.nodes.map { it.toProductItem() }
         all += page
-        page.forEach { productSummaryCache[it.id] = it }
+        page.forEach { productSummaryCache.put(it.id, it) }
         after = conn.pageInfo.endCursor?.takeIf { conn.pageInfo.hasNextPage }
       } while (after != null)
       Result.Success(all)
