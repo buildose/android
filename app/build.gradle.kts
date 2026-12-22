@@ -27,6 +27,8 @@ plugins {
   alias(libs.plugins.compose.compiler)
   alias(libs.plugins.kotlin.serialization)
   alias(libs.plugins.apollo)
+  alias(libs.plugins.spotless)
+  alias(libs.plugins.detekt)
 }
 
 android {
@@ -36,8 +38,8 @@ android {
     applicationId = "com.buildose.android"
     minSdk = 24
     targetSdk = 37
-    versionCode = 3
-    versionName = "1.1.0"
+    versionCode = 4
+    versionName = "1.2.0"
     buildConfigField("String", "GRAPHQL_ENDPOINT", "\"https://buildose.com/graphql\"")
     buildConfigField("String", "OAUTH_AUTHORIZE_URL", "\"https://buildose.com/oauth/authorize\"")
     buildConfigField("String", "OAUTH_TOKEN_URL", "\"https://buildose.com/oauth/token\"")
@@ -84,6 +86,18 @@ android {
       excludes += "/META-INF/{AL2.0,LGPL2.1}"
     }
   }
+  lint {
+    abortOnError = false
+    warningsAsErrors = false
+    checkReleaseBuilds = false
+    enable += setOf(
+      "Overdraw",
+      "UnusedResources",
+      "ObsoleteSdkInt",
+      "AutoboxingStateCreation",
+      "FrequentlyChangedStateReadInComposition",
+    )
+  }
 }
 
 apollo {
@@ -102,7 +116,43 @@ kotlin {
   jvmToolchain(17)
 }
 
+composeCompiler {
+  reportsDestination.set(layout.buildDirectory.dir("compose_compiler"))
+  metricsDestination.set(layout.buildDirectory.dir("compose_compiler"))
+}
+
+spotless {
+  kotlin {
+    target("src/**/*.kt")
+    targetExclude("**/build/**/*.kt")
+    ktlint().editorConfigOverride(
+      mapOf(
+        "indent_size" to "2",
+        "continuation_indent_size" to "2",
+        "ktlint_function_naming_ignore_when_annotated_with" to "Composable",
+      ),
+    )
+    trimTrailingWhitespace()
+    endWithNewline()
+  }
+  kotlinGradle {
+    target("*.gradle.kts")
+    ktlint().editorConfigOverride(mapOf("indent_size" to "2"))
+    trimTrailingWhitespace()
+    endWithNewline()
+  }
+}
+
+detekt {
+  buildUponDefaultConfig.set(true)
+  config.setFrom(rootProject.file("config/detekt/detekt.yml"))
+  source.setFrom("src/main/kotlin", "src/test/kotlin")
+  parallel.set(true)
+}
+
 dependencies {
+  detektPlugins(libs.compose.rules.detekt)
+  debugImplementation(libs.leakcanary.android)
   val composeBom = platform(libs.androidx.compose.bom)
   implementation(composeBom)
   androidTestImplementation(composeBom)
