@@ -38,7 +38,7 @@ androidxComposeCompiler = "2.0.21"
 okio = "3.18.2"
 spotless = "8.12.0"
 detekt = "2.0.0-alpha.8"
-composeRulesDetekt = "0.6.10"
+composeRulesDetekt = "0.7.0"
 leakcanary = "2.14"
 
 [libraries]
