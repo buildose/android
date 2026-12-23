@@ -19,7 +19,7 @@ jobs:
       image: semgrep/semgrep
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Run Semgrep
         run: semgrep scan --config p/kotlin --config p/android --config p/owasp-top-ten --error
