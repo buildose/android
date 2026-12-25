@@ -7,6 +7,7 @@ import com.buildose.android.data.AccountRepository
 import com.buildose.android.data.BrandSummary
 import com.buildose.android.data.CatalogCategory
 import com.buildose.android.data.CatalogRepository
+import com.buildose.android.data.HomeDiscoveryData
 import com.buildose.android.data.IdeaBoard
 import com.buildose.android.data.OrderSummary
 import com.buildose.android.data.OrdersRepository
@@ -43,6 +44,7 @@ sealed interface HomeUiState {
     val dealers: List<ProductDealerItem> = emptyList(),
     val featuredProducts: List<ProductItem> = emptyList(),
     val newProducts: List<ProductItem> = emptyList(),
+    val discovery: HomeDiscoveryData = HomeDiscoveryData(),
     val products: List<ProductItem> = emptyList(),
     val totalProductCount: Int = 0,
     val projects: List<ProjectSummary> = emptyList(),
@@ -395,6 +397,9 @@ class HomeViewModel(
       val newestDeferred = async {
         catalogRepository.searchProducts(sortBy = ProductSortOption.NEWEST, first = 12)
       }
+      val discoveryDeferred = async {
+        catalogRepository.getHomeDiscovery()
+      }
 
       val meDeferred = if (isAuthenticated) async { accountRepository.getMe() } else null
       val projectsDeferred = if (isAuthenticated) async { projectsRepository.getProjects() } else null
@@ -404,6 +409,7 @@ class HomeViewModel(
       val productsResult = productsDeferred.await()
       val featuredResult = featuredDeferred.await()
       val newestResult = newestDeferred.await()
+      val discoveryResult = discoveryDeferred.await()
       val meResult = meDeferred?.await()
       val projectsResult = projectsDeferred?.await()
       val ordersResult = ordersDeferred?.await()
@@ -420,6 +426,7 @@ class HomeViewModel(
         ?.takeIf { it.isNotEmpty() }
         ?: filteredProducts.filter { it.isFeatured }.ifEmpty { filteredProducts }.take(6)
       val newestList = (newestResult as? Result.Success)?.data?.products.orEmpty()
+      val discoveryData = (discoveryResult as? Result.Success)?.data ?: currentSuccess?.discovery ?: HomeDiscoveryData()
 
       _uiState.value = HomeUiState.Success(
         profile = if (isAuthenticated) (meResult as? Result.Success)?.data else null,
@@ -428,6 +435,7 @@ class HomeViewModel(
         dealers = filters?.dealers.orEmpty(),
         featuredProducts = featuredList,
         newProducts = newestList,
+        discovery = discoveryData,
         products = filteredProducts,
         totalProductCount = searchRes?.totalCount ?: filteredProducts.size,
         projects = if (isAuthenticated) (projectsResult as? Result.Success)?.data.orEmpty() else emptyList(),

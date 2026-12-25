@@ -98,6 +98,8 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.material.icons.rounded.PlayCircle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
@@ -641,6 +643,218 @@ internal fun HomeScreenContent(
                         modifier = Modifier.width(168.dp),
                         aspectRatio = 0.92f,
                       )
+                    }
+                  }
+                }
+              }
+            }
+
+            if (!hasDiscoveryFilter && uiState.discovery.styleCollections.isNotEmpty()) {
+              item(key = "style_collections_section", span = StaggeredGridItemSpan.FullLine) {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                  BuildoseSectionHeader(title = "Style Collections")
+                  LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    items(uiState.discovery.styleCollections, key = { "col_${it.id}" }) { collection ->
+                      Column(
+                        modifier = Modifier.width(204.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                      ) {
+                        BuildoseMaterialThumbnail(
+                          imageUrl = collection.coverImageUrl,
+                          contentDescription = collection.name,
+                          modifier = Modifier.fillMaxWidth().height(124.dp),
+                        )
+                        Text(
+                          text = collection.name,
+                          style = MaterialTheme.typography.labelLarge,
+                          maxLines = 1,
+                          overflow = TextOverflow.Ellipsis,
+                        )
+                        if (collection.brandName.isNotBlank()) {
+                          Text(
+                            text = collection.brandName,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                          )
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+
+            if (!hasDiscoveryFilter && uiState.discovery.topics.isNotEmpty()) {
+              item(key = "topics_section", span = StaggeredGridItemSpan.FullLine) {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                  BuildoseSectionHeader(title = "Discover Topics")
+                  LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    items(uiState.discovery.topics, key = { "topic_${it.id}" }) { topic ->
+                      Column(
+                        modifier = Modifier.width(172.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                      ) {
+                        BuildoseMaterialThumbnail(
+                          imageUrl = topic.coverImageUrl,
+                          contentDescription = topic.title,
+                          modifier = Modifier.fillMaxWidth().height(108.dp),
+                        )
+                        Text(
+                          text = topic.title,
+                          style = MaterialTheme.typography.labelLarge,
+                          maxLines = 1,
+                          overflow = TextOverflow.Ellipsis,
+                        )
+                        Text(
+                          text = topic.axis.replaceFirstChar { it.uppercase() },
+                          style = MaterialTheme.typography.labelSmall,
+                          color = MaterialTheme.colorScheme.primary,
+                          maxLines = 1,
+                        )
+                      }
+                    }
+                  }
+                }
+              }
+            }
+
+            if (!hasDiscoveryFilter && uiState.discovery.brandVideos.isNotEmpty()) {
+              item(key = "brand_videos_section", span = StaggeredGridItemSpan.FullLine) {
+                val uriHandler = LocalUriHandler.current
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                  BuildoseSectionHeader(title = "Brand Videos")
+                  LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    items(uiState.discovery.brandVideos, key = { "vid_${it.id}" }) { video ->
+                      Column(
+                        modifier = Modifier
+                          .width(224.dp)
+                          .clickable { runCatching { uriHandler.openUri(video.youtubeUrl) } },
+                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                      ) {
+                        Box(
+                          modifier = Modifier.fillMaxWidth().height(126.dp),
+                          contentAlignment = Alignment.Center,
+                        ) {
+                          BuildoseMaterialThumbnail(
+                            imageUrl = video.thumbnailUrl,
+                            contentDescription = video.title,
+                            modifier = Modifier.fillMaxSize(),
+                          )
+                          Icon(
+                            imageVector = Icons.Rounded.PlayCircle,
+                            contentDescription = "Play video",
+                            tint = Color.White,
+                            modifier = Modifier.size(40.dp),
+                          )
+                        }
+                        Text(
+                          text = video.title,
+                          style = MaterialTheme.typography.labelLarge,
+                          maxLines = 1,
+                          overflow = TextOverflow.Ellipsis,
+                        )
+                        Text(
+                          text = video.brandName,
+                          style = MaterialTheme.typography.labelSmall,
+                          color = MaterialTheme.colorScheme.onSurfaceVariant,
+                          maxLines = 1,
+                          overflow = TextOverflow.Ellipsis,
+                        )
+                      }
+                    }
+                  }
+                }
+              }
+            }
+
+            if (!hasDiscoveryFilter && uiState.discovery.upcomingEvents.isNotEmpty()) {
+              item(key = "upcoming_events_section", span = StaggeredGridItemSpan.FullLine) {
+                val uriHandler = LocalUriHandler.current
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                  BuildoseSectionHeader(title = "Upcoming Events")
+                  LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    items(uiState.discovery.upcomingEvents, key = { "evt_${it.id}" }) { event ->
+                      BuildoseSpecCard(
+                        modifier = Modifier
+                          .width(232.dp)
+                          .clickable(enabled = !event.eventUrl.isNullOrBlank()) {
+                            event.eventUrl?.let { runCatching { uriHandler.openUri(it) } }
+                          },
+                      ) {
+                        Column(
+                          modifier = Modifier.padding(14.dp),
+                          verticalArrangement = Arrangement.spacedBy(4.dp),
+                        ) {
+                          Text(
+                            text = event.startsAtLabel,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.primary,
+                            fontWeight = FontWeight.Bold,
+                          )
+                          Text(
+                            text = event.title,
+                            style = MaterialTheme.typography.labelLarge,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                          )
+                          if (!event.location.isNullOrBlank()) {
+                            Text(
+                              text = event.location,
+                              style = MaterialTheme.typography.labelSmall,
+                              color = MaterialTheme.colorScheme.onSurfaceVariant,
+                              maxLines = 1,
+                              overflow = TextOverflow.Ellipsis,
+                            )
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+
+            if (!hasDiscoveryFilter && uiState.discovery.activeCompetitions.isNotEmpty()) {
+              item(key = "competitions_section", span = StaggeredGridItemSpan.FullLine) {
+                val uriHandler = LocalUriHandler.current
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                  BuildoseSectionHeader(title = "Competitions & Awards")
+                  LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    items(uiState.discovery.activeCompetitions, key = { "comp_${it.id}" }) { item ->
+                      BuildoseSpecCard(
+                        modifier = Modifier
+                          .width(240.dp)
+                          .clickable(enabled = !item.entryUrl.isNullOrBlank()) {
+                            item.entryUrl?.let { runCatching { uriHandler.openUri(it) } }
+                          },
+                      ) {
+                        Column(
+                          modifier = Modifier.padding(14.dp),
+                          verticalArrangement = Arrangement.spacedBy(4.dp),
+                        ) {
+                          Text(
+                            text = item.kind.uppercase(),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.secondary,
+                            fontWeight = FontWeight.Bold,
+                          )
+                          Text(
+                            text = item.title,
+                            style = MaterialTheme.typography.labelLarge,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                          )
+                          Text(
+                            text = "Closes ${item.closesAtLabel}" + (item.prize?.let { " · $it" } ?: ""),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                          )
+                        }
+                      }
                     }
                   }
                 }

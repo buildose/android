@@ -11,6 +11,7 @@ import com.buildose.android.graphql.GetCatalogFacetsQuery
 import com.buildose.android.graphql.GetCatalogFiltersQuery
 import com.buildose.android.graphql.GetFavoriteProductsQuery
 import com.buildose.android.graphql.GetForYouQuery
+import com.buildose.android.graphql.GetHomeDiscoveryQuery
 import com.buildose.android.graphql.GetIdeaBoardsQuery
 import com.buildose.android.graphql.GetProductDetailQuery
 import com.buildose.android.graphql.GetProductsByIdsQuery
@@ -230,6 +231,83 @@ class CatalogRepository(
       }
     } catch (e: Exception) {
       cachedFilters?.let { Result.Success(it) } ?: Result.Failure(e)
+    }
+  }
+
+  suspend fun getHomeDiscovery(): Result<HomeDiscoveryData> {
+    return try {
+      val response = apolloClient.query(GetHomeDiscoveryQuery()).execute()
+      if (response.exception != null) {
+        Result.Failure(response.exception!!)
+      } else if (response.hasErrors()) {
+        Result.Failure(Exception(response.errors?.firstOrNull()?.message ?: "GraphQL error"))
+      } else {
+        val data = response.data
+        val collections = data?.styleCollections.orEmpty().map { raw ->
+          StyleCollectionItem(
+            id = raw.id,
+            name = raw.name,
+            description = raw.description,
+            coverImageUrl = raw.coverImageUrl,
+            brandName = raw.brand.name,
+            brandId = raw.brand.id,
+          )
+        }
+        val topics = data?.topics.orEmpty().map { raw ->
+          TopicItem(
+            id = raw.id,
+            title = raw.title,
+            slug = raw.slug,
+            axis = raw.axis,
+            coverImageUrl = raw.coverImageUrl,
+          )
+        }
+        val videos = data?.brandVideos.orEmpty().map { raw ->
+          BrandVideoItem(
+            id = raw.id,
+            title = raw.title,
+            videoType = raw.videoType,
+            youtubeUrl = raw.youtubeUrl,
+            brandName = raw.brand.name,
+          )
+        }
+        val events = data?.upcomingEvents.orEmpty().map { raw ->
+          EventItem(
+            id = raw.id,
+            title = raw.title,
+            slug = raw.slug,
+            description = raw.description,
+            location = raw.location,
+            eventUrl = raw.eventUrl,
+            coverImageUrl = raw.coverImageUrl,
+            startsAtLabel = raw.startsAt.toString().substringBefore("T"),
+          )
+        }
+        val competitions = data?.activeCompetitions.orEmpty().map { raw ->
+          CompetitionItem(
+            id = raw.id,
+            title = raw.title,
+            slug = raw.slug,
+            description = raw.description,
+            kind = raw.kind,
+            prize = raw.prize,
+            entryUrl = raw.entryUrl,
+            coverImageUrl = raw.coverImageUrl,
+            closesAtLabel = raw.submissionsCloseAt.toString().substringBefore("T"),
+          )
+        }
+        Result.Success(
+          HomeDiscoveryData(
+            styleCollections = collections,
+            topics = topics,
+            brandVideos = videos,
+            upcomingEvents = events,
+            activeCompetitions = competitions,
+          ),
+        )
+      }
+    } catch (e: Exception) {
+      Result.Failure(e)
     }
   }
 
