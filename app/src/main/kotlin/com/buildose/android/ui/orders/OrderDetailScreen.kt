@@ -214,60 +214,11 @@ internal fun OrderDetailScreenContent(
             }
 
             if (order.status != "CANCELLED" && order.status != "DELIVERED") {
-              Box {
-                SplitButtonLayout(
-                  leadingButton = {
-                    SplitButtonDefaults.LeadingButton(
-                      enabled = successState.isUpdating.not(),
-                      onClick = onApproveOrder,
-                    ) {
-                      Icon(
-                        imageVector = Icons.Rounded.CheckCircle,
-                        contentDescription = null,
-                        modifier = Modifier.size(SplitButtonDefaults.LeadingIconSize),
-                      )
-                      Spacer(Modifier.size(ButtonDefaults.IconSpacing))
-                      Text(if (successState.isUpdating) "Updating..." else "Approve Order")
-                    }
-                  },
-                  trailingButton = {
-                    SplitButtonDefaults.TrailingButton(
-                      checked = menuExpanded,
-                      onCheckedChange = { menuExpanded = it },
-                      modifier = Modifier.semantics {
-                        stateDescription = if (menuExpanded) "Expanded" else "Collapsed"
-                        contentDescription = "Order actions"
-                      },
-                    ) {
-                      val rotation by animateFloatAsState(
-                        targetValue = if (menuExpanded) 180f else 0f,
-                        label = "OrderSplitArrow",
-                      )
-                      Icon(
-                        imageVector = Icons.Rounded.KeyboardArrowDown,
-                        contentDescription = "More actions",
-                        modifier = Modifier
-                          .size(SplitButtonDefaults.TrailingIconSize)
-                          .graphicsLayer { rotationZ = rotation },
-                      )
-                    }
-                  },
-                )
-
-                DropdownMenu(
-                  expanded = menuExpanded,
-                  onDismissRequest = { menuExpanded = false },
-                ) {
-                  DropdownMenuItem(
-                    leadingIcon = { Icon(Icons.Rounded.Cancel, contentDescription = null) },
-                    text = { Text("Cancel order") },
-                    onClick = {
-                      menuExpanded = false
-                      onCancelOrder()
-                    },
-                  )
-                }
-              }
+              Text(
+                text = "Manage on buildose.com",
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+              )
             }
           }
         }

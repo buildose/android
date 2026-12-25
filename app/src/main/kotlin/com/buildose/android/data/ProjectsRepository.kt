@@ -19,7 +19,9 @@ class ProjectsRepository(
       val query = GetProjectsQuery(status = Optional.presentIfNotNull(status))
       val response = apolloClient.query(query).execute()
 
-      if (response.hasErrors()) {
+      if (response.exception != null) {
+        Result.Failure(response.exception!!)
+      } else if (response.hasErrors()) {
         Result.Failure(Exception(response.errors?.firstOrNull()?.message ?: "GraphQL error"))
       } else {
         val projects = response.data?.projects?.map { it.toProjectSummary() } ?: emptyList()
@@ -33,7 +35,9 @@ class ProjectsRepository(
   suspend fun getProjectDetail(projectId: String): Result<ProjectDetailData> {
     return try {
       val response = apolloClient.query(GetProjectDetailQuery(id = projectId)).execute()
-      if (response.hasErrors()) {
+      if (response.exception != null) {
+        Result.Failure(response.exception!!)
+      } else if (response.hasErrors()) {
         Result.Failure(Exception(response.errors?.firstOrNull()?.message ?: "GraphQL error"))
       } else {
         val project = response.data?.project
