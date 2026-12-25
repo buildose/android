@@ -42,6 +42,7 @@ sealed interface HomeUiState {
     val brands: List<BrandSummary> = emptyList(),
     val dealers: List<ProductDealerItem> = emptyList(),
     val featuredProducts: List<ProductItem> = emptyList(),
+    val newProducts: List<ProductItem> = emptyList(),
     val products: List<ProductItem> = emptyList(),
     val totalProductCount: Int = 0,
     val projects: List<ProjectSummary> = emptyList(),
@@ -391,6 +392,9 @@ class HomeViewModel(
       val featuredDeferred = async {
         catalogRepository.searchProducts(featuredOnly = true, sortBy = ProductSortOption.FEATURED, first = 6)
       }
+      val newestDeferred = async {
+        catalogRepository.searchProducts(sortBy = ProductSortOption.NEWEST, first = 12)
+      }
 
       val meDeferred = if (isAuthenticated) async { accountRepository.getMe() } else null
       val projectsDeferred = if (isAuthenticated) async { projectsRepository.getProjects() } else null
@@ -399,6 +403,7 @@ class HomeViewModel(
       val filtersResult = filtersDeferred.await()
       val productsResult = productsDeferred.await()
       val featuredResult = featuredDeferred.await()
+      val newestResult = newestDeferred.await()
       val meResult = meDeferred?.await()
       val projectsResult = projectsDeferred?.await()
       val ordersResult = ordersDeferred?.await()
@@ -414,6 +419,7 @@ class HomeViewModel(
       val featuredList = (featuredResult as? Result.Success)?.data?.products
         ?.takeIf { it.isNotEmpty() }
         ?: filteredProducts.filter { it.isFeatured }.ifEmpty { filteredProducts }.take(6)
+      val newestList = (newestResult as? Result.Success)?.data?.products.orEmpty()
 
       _uiState.value = HomeUiState.Success(
         profile = if (isAuthenticated) (meResult as? Result.Success)?.data else null,
@@ -421,6 +427,7 @@ class HomeViewModel(
         brands = filters?.brands.orEmpty(),
         dealers = filters?.dealers.orEmpty(),
         featuredProducts = featuredList,
+        newProducts = newestList,
         products = filteredProducts,
         totalProductCount = searchRes?.totalCount ?: filteredProducts.size,
         projects = if (isAuthenticated) (projectsResult as? Result.Success)?.data.orEmpty() else emptyList(),

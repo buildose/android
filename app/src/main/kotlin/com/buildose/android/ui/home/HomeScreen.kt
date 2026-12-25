@@ -620,6 +620,33 @@ internal fun HomeScreenContent(
               }
             }
 
+            if (!hasDiscoveryFilter && uiState.newProducts.isNotEmpty()) {
+              item(key = "new_arrivals_carousel", span = StaggeredGridItemSpan.FullLine) {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                  SectionHeaderRow(
+                    title = "New Arrivals",
+                    actionLabel = "View catalog",
+                    onActionClick = { onBrowseCatalog(null, null) },
+                  )
+                  LazyRow(
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                  ) {
+                    items(uiState.newProducts, key = { "new_${it.id}" }, contentType = { "new_product" }) { product ->
+                      MaterialPinCard(
+                        product = product,
+                        isSaved = product.id in uiState.savedProductIds || product.isFavorited,
+                        onToggleSave = { onToggleSaved(product.id) },
+                        onLongPress = { quickActionProduct = product },
+                        onClick = dropUnlessResumed { onOpenProduct(product.id) },
+                        modifier = Modifier.width(168.dp),
+                        aspectRatio = 0.92f,
+                      )
+                    }
+                  }
+                }
+              }
+            }
+
             if (!hasDiscoveryFilter) {
               item(key = "quick_actions", span = StaggeredGridItemSpan.FullLine) {
                 QuickActionsSection(
