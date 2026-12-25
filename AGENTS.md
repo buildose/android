@@ -51,11 +51,14 @@ Backend is a Rails 8.1 API (`~/code/buildose`) — GraphQL endpoint at `/graphql
 | **Project** | Core container — specification + RFQs + orders + fulfillment | `organization`, `project_members` (admin/client/consultant), `project_skus`, `rfqs`, `orders`, `project_spaces` |
 | **Brand** | Manufacturer; catalog only, sells via dealers | `products`, `collections`, `dealer_brands` (→ dealers), `featured_brand_subscription` |
 | **Dealer** | Retailer; quotes on RFQs, fulfills orders | `dealer_brands` (→ brands), `service_areas` (pincode coverage), `order_fulfillments`, `quote_requests` |
-| **Product / ProductSku** | Catalog items with variants, specs, pricing | `brand`, `categories`, `product_skus` (price, MOQ, stock), `variants`, `specs` |
+| **Product / ProductSku** | Catalog items with variants, specs, pricing | `brand`, `categories`, `product_skus` (price, unit, swatch), `variants`, `specs` |
 | **RFQ / QuoteRequest / QuoteResponse** | Quotation workflow per project | `project` → `rfq_lines` → `quote_requests` (per dealer) → `quote_response` (line items) |
 | **Award** | Winning quote per RFQ | `rfq`, `awarded_to` (dealer), `award_lines` |
 | **Order / OrderItem / OrderFulfillment** | Purchase + delivery tracking | `project`, `rfq`/`award` (optional), `order_items`, `order_fulfillments` (per dealer) |
 | **Category** | Hierarchical product taxonomy | `parent`, `child_categories`, `products` |
+
+### Domain Constraints
+- **No MOQ or Inventory Management**: Buildose does **not** manage inventory, track SKU stock quantities, or enforce Minimum Order Quantities (MOQ). Inventory, stock availability, and order minimums are **delegated entirely to dealers** and handled through the RFQ / dealer quotation workflow. Do not add MOQ fields, stock counts, or warehouse inventory UI to models, GraphQL queries, or product/BOQ screens.
 
 ### GraphQL API (mounted at `/graphql`)
 **Queries**: `me`, `projects`, `project`, `project_skus`, `rfqs`, `rfq`, `quote_requests`, `quote_responses`, `award`, `orders`, `order`, `products`, `product`, `categories`, `category`, `brands`, `brand`, `dealers`, `dealer`
