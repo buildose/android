@@ -6,6 +6,11 @@ import androidx.compose.animation.ExperimentalSharedTransitionApi
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -90,6 +95,14 @@ import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.detectTransformGestures
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.window.DialogProperties
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.buildose.android.BuildConfig
@@ -251,42 +264,11 @@ internal fun ProductDetailScreenContent(
   }
 
   if (showZoomDialog && product != null) {
-    Dialog(onDismissRequest = { showZoomDialog = false }) {
-      Surface(
-        shape = RoundedCornerShape(20.dp),
-        color = MaterialTheme.colorScheme.surfaceContainerLowest,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-      ) {
-        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-          BuildoseMaterialThumbnail(
-            imageUrl = activeImages.firstOrNull(),
-            contentDescription = product.name,
-            fallbackLabel = product.brandName,
-            shape = RoundedCornerShape(14.dp),
-            modifier = Modifier
-              .fillMaxWidth()
-              .height(300.dp),
-          )
-          Text(
-            text = product.name,
-            style = MaterialTheme.typography.titleMedium,
-            fontWeight = FontWeight.Bold,
-          )
-          Text(
-            text = selectedSku?.let { "${it.variantLabel} · ${it.skuCode}" } ?: product.shortDescription,
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-          )
-          Button(
-            onClick = { showZoomDialog = false },
-            shape = CircleShape,
-            modifier = Modifier.fillMaxWidth(),
-          ) {
-            Text("Close Preview")
-          }
-        }
-      }
-    }
+    FullScreenImageViewerDialog(
+      imageUrls = activeImages,
+      title = product.name,
+      onDismiss = { showZoomDialog = false },
+    )
   }
 
   if (showAddToProjectSheet && successState != null && selectedSku != null) {
@@ -741,42 +723,112 @@ internal fun ProductDetailScreenContent(
 
           if (loaded.skus.isNotEmpty() && activeSku != null) {
             item(key = "variants") {
+              val variantAxes = remember(loaded.skus) { buildVariantAxes(loaded.skus) }
+              val activeAxisValues = remember(activeSku) { skuAxisValueMap(activeSku) }
+
               Column(
                 modifier = Modifier.padding(horizontal = 16.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
+                verticalArrangement = Arrangement.spacedBy(14.dp),
               ) {
-                Text(
-                  text = buildAnnotatedString {
-                    append("Variant / SKU: ")
-                    withStyle(SpanStyle(fontWeight = FontWeight.Bold)) {
-                      append(activeSku.variantLabel)
-                    }
-                  },
-                  style = MaterialTheme.typography.labelMedium,
-                  color = MaterialTheme.colorScheme.onSurface,
-                )
-
-                FlowRow(
-                  horizontalArrangement = Arrangement.spacedBy(8.dp),
-                  verticalArrangement = Arrangement.spacedBy(8.dp),
+                Row(
+                  modifier = Modifier.fillMaxWidth(),
+                  horizontalArrangement = Arrangement.SpaceBetween,
+                  verticalAlignment = Alignment.CenterVertically,
                 ) {
-                  loaded.skus.forEachIndexed { index, sku ->
-                    val selected = selectedSkuIndex == index
-                    BuildoseFilterPillChip(
-                      label = sku.variantLabel,
-                      selected = selected,
-                      onClick = {
-                        haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                        selectedSkuIndex = index
-                      },
-                      leadingIcon = {
-                        BuildoseSwatchDot(
-                          hex = sku.swatchColorHex,
-                          fallbackIndex = index,
-                          size = 12.dp,
-                        )
-                      },
+                  Text(
+                    text = "SPECIFICATIONS & OPTIONS",
+                    style = MaterialTheme.typography.labelSmall.copy(letterSpacing = 0.6.sp),
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                  )
+                  if (activeSku.skuCode.isNotBlank()) {
+                    Text(
+                      text = "SKU: ${activeSku.skuCode}",
+                      style = MaterialTheme.typography.labelSmall,
+                      color = MaterialTheme.colorScheme.onSurfaceVariant,
+                      maxLines = 1,
+                      overflow = TextOverflow.Ellipsis,
                     )
+                  }
+                }
+
+                if (variantAxes.isNotEmpty()) {
+                  variantAxes.forEach { axis ->
+                    val selectedValue = activeAxisValues[axis.key]
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                      Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                      ) {
+                        Text(
+                          text = axis.label.uppercase(),
+                          style = MaterialTheme.typography.labelSmall.copy(letterSpacing = 0.5.sp),
+                          fontWeight = FontWeight.SemiBold,
+                          color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        if (!selectedValue.isNullOrBlank()) {
+                          Text(
+                            text = selectedValue,
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.onSurface,
+                          )
+                        }
+                      }
+
+                      FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                      ) {
+                        axis.options.forEach { option ->
+                          val isSelected = selectedValue.equals(option.value, ignoreCase = true)
+                          val isCompatible = isAxisOptionCompatible(
+                            skus = loaded.skus,
+                            axisKey = axis.key,
+                            optionValue = option.value,
+                            currentSku = activeSku,
+                          )
+                          VariantAxisOptionChip(
+                            label = option.value,
+                            swatchHex = option.swatchColorHex,
+                            selected = isSelected,
+                            compatible = isCompatible,
+                            onClick = {
+                              val nextIndex = findBestSkuIndexForAxis(
+                                skus = loaded.skus,
+                                axisKey = axis.key,
+                                optionValue = option.value,
+                                currentSku = activeSku,
+                              )
+                              if (nextIndex != null) {
+                                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                selectedSkuIndex = nextIndex
+                              }
+                            },
+                          )
+                        }
+                      }
+                    }
+                  }
+                } else {
+                  FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                  ) {
+                    loaded.skus.forEachIndexed { index, sku ->
+                      val selected = selectedSkuIndex == index
+                      VariantAxisOptionChip(
+                        label = sku.variantLabel,
+                        swatchHex = sku.swatchColorHex,
+                        selected = selected,
+                        compatible = sku.isAvailable,
+                        onClick = {
+                          haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                          selectedSkuIndex = index
+                        },
+                      )
+                    }
                   }
                 }
               }
@@ -1343,6 +1395,331 @@ internal fun resolveEffectiveSpecs(
   }
 
   return result
+}
+
+
+private data class VariantAxisOption(
+  val axisKey: String,
+  val value: String,
+  val swatchColorHex: String? = null,
+)
+
+private data class VariantAxisGroup(
+  val key: String,
+  val label: String,
+  val options: List<VariantAxisOption>,
+)
+
+private fun normalizedAxisInfo(spec: ProductSpecItem): Pair<String, String> {
+  var label = spec.name.trim().replace('_', ' ')
+  val colonIdx = label.indexOf(':')
+  if (colonIdx > 0) {
+    val prefix = label.substring(0, colonIdx).trim()
+    if (prefix.isNotEmpty()) label = prefix
+  }
+  if (label.isEmpty()) label = "Option"
+  val explicitKey = spec.key?.trim()
+  val key = if (!explicitKey.isNullOrEmpty() && !explicitKey.contains(':')) {
+    explicitKey.lowercase()
+  } else {
+    label.lowercase()
+  }
+  return key to label
+}
+
+private fun skuAxisValueMap(sku: ProductSkuOption): Map<String, String> {
+  val map = linkedMapOf<String, String>()
+  sku.variantSpecs.forEach { spec ->
+    val (key, _) = normalizedAxisInfo(spec)
+    val value = spec.value.trim()
+    if (key.isNotEmpty() && value.isNotEmpty()) {
+      map[key] = value
+    }
+  }
+  return map
+}
+
+private fun buildVariantAxes(skus: List<ProductSkuOption>): List<VariantAxisGroup> {
+  val axisOrder = mutableListOf<String>()
+  val axisLabels = mutableMapOf<String, String>()
+  val axisValues = mutableMapOf<String, MutableList<VariantAxisOption>>()
+  val seenValues = mutableMapOf<String, MutableSet<String>>()
+
+  skus.forEach { sku ->
+    sku.variantSpecs.forEach { spec ->
+      val rawValue = spec.value.trim()
+      if (rawValue.isEmpty()) return@forEach
+      val (axisKey, rawLabel) = normalizedAxisInfo(spec)
+      if (axisKey.isEmpty()) return@forEach
+
+      if (axisKey !in axisLabels) {
+        axisOrder.add(axisKey)
+        axisLabels[axisKey] = rawLabel.ifEmpty { axisKey.replaceFirstChar { it.uppercase() } }
+        axisValues[axisKey] = mutableListOf()
+        seenValues[axisKey] = mutableSetOf()
+      }
+
+      val normalizedValue = rawValue.lowercase()
+      if (seenValues[axisKey]?.add(normalizedValue) == true) {
+        val swatch = if (
+          axisKey.contains("color") ||
+          axisKey.contains("colour") ||
+          axisKey.contains("shade") ||
+          axisKey.contains("finish")
+        ) {
+          sku.swatchColorHex
+        } else {
+          null
+        }
+        axisValues[axisKey]?.add(
+          VariantAxisOption(axisKey = axisKey, value = rawValue, swatchColorHex = swatch),
+        )
+      }
+    }
+  }
+
+  return axisOrder.mapNotNull { key ->
+    val label = axisLabels[key] ?: return@mapNotNull null
+    val options = axisValues[key] ?: return@mapNotNull null
+    if (options.isEmpty()) null else VariantAxisGroup(key = key, label = label, options = options)
+  }
+}
+
+private fun isAxisOptionCompatible(
+  skus: List<ProductSkuOption>,
+  axisKey: String,
+  optionValue: String,
+  currentSku: ProductSkuOption,
+): Boolean {
+  val currentMap = skuAxisValueMap(currentSku)
+  return skus.any { sku ->
+    val skuMap = skuAxisValueMap(sku)
+    if (!skuMap[axisKey].equals(optionValue, ignoreCase = true)) return@any false
+    currentMap.all { (otherKey, otherVal) ->
+      otherKey == axisKey || skuMap[otherKey].equals(otherVal, ignoreCase = true)
+    }
+  }
+}
+
+private fun findBestSkuIndexForAxis(
+  skus: List<ProductSkuOption>,
+  axisKey: String,
+  optionValue: String,
+  currentSku: ProductSkuOption,
+): Int? {
+  val currentMap = skuAxisValueMap(currentSku)
+  var bestIndex: Int? = null
+  var bestScore = -1
+
+  skus.forEachIndexed { index, sku ->
+    val skuMap = skuAxisValueMap(sku)
+    if (!skuMap[axisKey].equals(optionValue, ignoreCase = true)) return@forEachIndexed
+    var score = if (sku.isAvailable) 1 else 0
+    currentMap.forEach { (otherKey, otherVal) ->
+      if (otherKey != axisKey && skuMap[otherKey].equals(otherVal, ignoreCase = true)) {
+        score += 10
+      }
+    }
+    if (score > bestScore) {
+      bestScore = score
+      bestIndex = index
+    }
+  }
+  return bestIndex
+}
+
+@Composable
+private fun VariantAxisOptionChip(
+  label: String,
+  swatchHex: String?,
+  selected: Boolean,
+  compatible: Boolean,
+  onClick: () -> Unit,
+) {
+  val shape = RoundedCornerShape(8.dp)
+  val borderColor = when {
+    selected -> MaterialTheme.colorScheme.primary
+    else -> MaterialTheme.colorScheme.outlineVariant
+  }
+  val backgroundColor = when {
+    selected || compatible -> MaterialTheme.colorScheme.surfaceContainerLowest
+    else -> MaterialTheme.colorScheme.surfaceContainerLow
+  }
+  val contentColor = when {
+    selected || compatible -> MaterialTheme.colorScheme.onSurface
+    else -> MaterialTheme.colorScheme.onSurfaceVariant
+  }
+
+  Surface(
+    shape = shape,
+    color = backgroundColor,
+    border = if (selected || compatible) {
+      BorderStroke(if (selected) 1.75.dp else 1.dp, borderColor)
+    } else {
+      null
+    },
+    modifier = Modifier
+      .then(
+        if (!selected && !compatible) {
+          Modifier.drawBehind {
+            val strokePx = 1.dp.toPx()
+            val radiusPx = 8.dp.toPx()
+            drawRoundRect(
+              color = borderColor,
+              style = Stroke(
+                width = strokePx,
+                pathEffect = PathEffect.dashPathEffect(floatArrayOf(10f, 8f), 0f),
+              ),
+              cornerRadius = CornerRadius(radiusPx, radiusPx),
+            )
+          }
+        } else {
+          Modifier
+        },
+      )
+      .clickable(onClick = onClick),
+  ) {
+    Row(
+      modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+      horizontalArrangement = Arrangement.spacedBy(7.dp),
+      verticalAlignment = Alignment.CenterVertically,
+    ) {
+      if (!swatchHex.isNullOrBlank()) {
+        BuildoseSwatchDot(
+          hex = swatchHex,
+          fallbackIndex = 0,
+          size = 12.dp,
+        )
+      }
+      Text(
+        text = label,
+        style = MaterialTheme.typography.bodySmall,
+        fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+        color = contentColor,
+        maxLines = 1,
+      )
+    }
+  }
+}
+
+
+@Composable
+private fun FullScreenImageViewerDialog(
+  imageUrls: List<String>,
+  title: String,
+  onDismiss: () -> Unit,
+) {
+  val pagerState = rememberPagerState(pageCount = { imageUrls.size.coerceAtLeast(1) })
+
+  Dialog(
+    onDismissRequest = onDismiss,
+    properties = DialogProperties(
+      usePlatformDefaultWidth = false,
+      decorFitsSystemWindows = false,
+    ),
+  ) {
+    Box(
+      modifier = Modifier
+        .fillMaxSize()
+        .background(Color.Black),
+    ) {
+      if (imageUrls.isEmpty()) {
+        Text(
+          text = "No images available",
+          color = Color.White.copy(alpha = 0.75f),
+          style = MaterialTheme.typography.bodyMedium,
+          modifier = Modifier.align(Alignment.Center),
+        )
+      } else {
+        HorizontalPager(
+          state = pagerState,
+          modifier = Modifier.fillMaxSize(),
+        ) { page ->
+          var scale by remember(page) { mutableFloatStateOf(1f) }
+          var offset by remember(page) { mutableStateOf(Offset.Zero) }
+
+          Box(
+            modifier = Modifier
+              .fillMaxSize()
+              .pointerInput(page) {
+                detectTapGestures(
+                  onDoubleTap = {
+                    if (scale > 1.05f) {
+                      scale = 1f
+                      offset = Offset.Zero
+                    } else {
+                      scale = 2.5f
+                    }
+                  },
+                )
+              }
+              .pointerInput(page) {
+                detectTransformGestures { _, pan, zoom, _ ->
+                  val newScale = (scale * zoom).coerceIn(1f, 4f)
+                  scale = newScale
+                  offset = if (newScale > 1.05f) offset + pan else Offset.Zero
+                }
+              },
+            contentAlignment = Alignment.Center,
+          ) {
+            coil.compose.AsyncImage(
+              model = imageUrls[page],
+              contentDescription = "$title image ${page + 1}",
+              contentScale = androidx.compose.ui.layout.ContentScale.Fit,
+              modifier = Modifier
+                .fillMaxSize()
+                .graphicsLayer(
+                  scaleX = scale,
+                  scaleY = scale,
+                  translationX = offset.x,
+                  translationY = offset.y,
+                ),
+            )
+          }
+        }
+      }
+
+      Row(
+        modifier = Modifier
+          .fillMaxWidth()
+          .statusBarsPadding()
+          .padding(horizontal = 12.dp, vertical = 12.dp)
+          .align(Alignment.TopCenter),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+      ) {
+        IconButton(
+          onClick = onDismiss,
+          modifier = Modifier
+            .size(48.dp)
+            .background(Color.Black.copy(alpha = 0.55f), CircleShape),
+        ) {
+          Icon(
+            imageVector = Icons.Rounded.Close,
+            contentDescription = "Close full-screen image",
+            tint = Color.White,
+          )
+        }
+        Column(modifier = Modifier.weight(1f)) {
+          Text(
+            text = title,
+            color = Color.White,
+            style = MaterialTheme.typography.titleSmall,
+            fontWeight = FontWeight.SemiBold,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+          )
+          if (imageUrls.isNotEmpty()) {
+            Text(
+              text = "${pagerState.currentPage + 1} / ${imageUrls.size}",
+              color = Color.White.copy(alpha = 0.8f),
+              style = MaterialTheme.typography.labelSmall,
+            )
+          }
+        }
+      }
+    }
+  }
 }
 
 @Preview(name = "PDP Light", showBackground = true, showSystemUi = true)
