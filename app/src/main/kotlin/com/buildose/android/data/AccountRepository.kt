@@ -10,7 +10,9 @@ class AccountRepository(
   suspend fun getMe(): Result<AccountProfile> {
     return try {
       val response = apolloClient.query(GetMeQuery()).execute()
-      if (response.hasErrors()) {
+      if (response.exception != null) {
+        Result.Failure(response.exception!!)
+      } else if (response.hasErrors()) {
         Result.Failure(Exception(response.errors?.firstOrNull()?.message ?: "GraphQL error"))
       } else {
         val me = response.data?.me

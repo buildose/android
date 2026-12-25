@@ -20,7 +20,9 @@ class OrdersRepository(
         status = Optional.presentIfNotNull(status),
       )
       val response = apolloClient.query(query).execute()
-      if (response.hasErrors()) {
+      if (response.exception != null) {
+        Result.Failure(response.exception!!)
+      } else if (response.hasErrors()) {
         Result.Failure(Exception(response.errors?.firstOrNull()?.message ?: "GraphQL error"))
       } else {
         val orders = response.data?.orders?.map { it.toOrderSummary() } ?: emptyList()
@@ -34,7 +36,9 @@ class OrdersRepository(
   suspend fun getOrderDetail(orderId: String): Result<OrderSummary> {
     return try {
       val response = apolloClient.query(GetOrderDetailQuery(id = orderId)).execute()
-      if (response.hasErrors()) {
+      if (response.exception != null) {
+        Result.Failure(response.exception!!)
+      } else if (response.hasErrors()) {
         Result.Failure(Exception(response.errors?.firstOrNull()?.message ?: "GraphQL error"))
       } else {
         val order = response.data?.order
@@ -51,7 +55,9 @@ class OrdersRepository(
       val response = apolloClient.mutation(
         ApproveOrderMutation(input = ApproveOrderInput(id = orderId)),
       ).execute()
-      if (response.hasErrors()) {
+      if (response.exception != null) {
+        Result.Failure(response.exception!!)
+      } else if (response.hasErrors()) {
         Result.Failure(Exception(response.errors?.firstOrNull()?.message ?: "GraphQL error"))
       } else {
         val payload = response.data?.approveOrder
@@ -72,7 +78,9 @@ class OrdersRepository(
       val response = apolloClient.mutation(
         CancelOrderMutation(input = CancelOrderInput(id = orderId)),
       ).execute()
-      if (response.hasErrors()) {
+      if (response.exception != null) {
+        Result.Failure(response.exception!!)
+      } else if (response.hasErrors()) {
         Result.Failure(Exception(response.errors?.firstOrNull()?.message ?: "GraphQL error"))
       } else {
         val payload = response.data?.cancelOrder

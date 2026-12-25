@@ -22,6 +22,9 @@ class RfqsRepository(
   suspend fun getRfqs(status: String? = null): Result<List<RfqSummary>> {
     return try {
       val projectsResponse = apolloClient.query(GetProjectsQuery()).execute()
+      if (projectsResponse.exception != null) {
+        return Result.Failure(projectsResponse.exception!!)
+      }
       if (projectsResponse.hasErrors()) {
         return Result.Failure(
           Exception(projectsResponse.errors?.firstOrNull()?.message ?: "GraphQL error"),
@@ -42,6 +45,7 @@ class RfqsRepository(
                   status = Optional.presentIfNotNull(status),
                 ),
               ).execute()
+              res.exception?.let { throw it }
               res.errors?.firstOrNull()?.let { error ->
                 throw Exception(error.message)
               }
@@ -60,7 +64,9 @@ class RfqsRepository(
   suspend fun getRfqDetail(rfqId: String): Result<RfqSummary> {
     return try {
       val response = apolloClient.query(GetRfqDetailQuery(id = rfqId)).execute()
-      if (response.hasErrors()) {
+      if (response.exception != null) {
+        Result.Failure(response.exception!!)
+      } else if (response.hasErrors()) {
         Result.Failure(Exception(response.errors?.firstOrNull()?.message ?: "GraphQL error"))
       } else {
         val rfq = response.data?.rfq
@@ -84,7 +90,9 @@ class RfqsRepository(
         message = Optional.presentIfNotNull(message.takeIf { it.isNotBlank() }),
       )
       val response = apolloClient.mutation(CreateRfqMutation(input = input)).execute()
-      if (response.hasErrors()) {
+      if (response.exception != null) {
+        Result.Failure(response.exception!!)
+      } else if (response.hasErrors()) {
         Result.Failure(Exception(response.errors?.firstOrNull()?.message ?: "GraphQL error"))
       } else {
         val payload = response.data?.createRfq
