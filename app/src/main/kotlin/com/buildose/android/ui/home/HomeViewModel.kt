@@ -403,7 +403,6 @@ class HomeViewModel(
 
       val meDeferred = if (isAuthenticated) async { accountRepository.getMe() } else null
       val projectsDeferred = if (isAuthenticated) async { projectsRepository.getProjects() } else null
-      val ordersDeferred = if (isAuthenticated) async { ordersRepository.getOrders() } else null
 
       val filtersResult = filtersDeferred.await()
       val productsResult = productsDeferred.await()
@@ -412,7 +411,6 @@ class HomeViewModel(
       val discoveryResult = discoveryDeferred.await()
       val meResult = meDeferred?.await()
       val projectsResult = projectsDeferred?.await()
-      val ordersResult = ordersDeferred?.await()
 
       if (productsResult is Result.Failure && _uiState.value !is HomeUiState.Success) {
         _uiState.value = HomeUiState.Error(productsResult.exception)
@@ -439,7 +437,7 @@ class HomeViewModel(
         products = filteredProducts,
         totalProductCount = searchRes?.totalCount ?: filteredProducts.size,
         projects = if (isAuthenticated) (projectsResult as? Result.Success)?.data.orEmpty() else emptyList(),
-        orders = if (isAuthenticated) (ordersResult as? Result.Success)?.data.orEmpty() else emptyList(),
+        orders = emptyList(),
         searchQuery = currentSuccess?.searchQuery ?: "",
         selectedCategoryId = currentSuccess?.selectedCategoryId,
         selectedSubcategoryId = currentSuccess?.selectedSubcategoryId,

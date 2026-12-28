@@ -19,6 +19,7 @@ sealed interface OrdersUiState {
 
 class OrdersViewModel(
   private val ordersRepository: OrdersRepository,
+  private val projectId: String? = null,
 ) : ViewModel() {
 
   private val _uiState = MutableStateFlow<OrdersUiState>(OrdersUiState.Loading)
@@ -28,10 +29,14 @@ class OrdersViewModel(
     loadOrders()
   }
 
-  fun loadOrders() {
+  fun loadOrders(targetProjectId: String? = projectId) {
     viewModelScope.launch {
+      if (targetProjectId.isNullOrBlank()) {
+        _uiState.value = OrdersUiState.Success(emptyList())
+        return@launch
+      }
       _uiState.value = OrdersUiState.Loading
-      val result = ordersRepository.getOrders()
+      val result = ordersRepository.getOrders(projectId = targetProjectId)
       _uiState.value = when (result) {
         is Result.Success -> OrdersUiState.Success(result.data)
         is Result.Failure -> OrdersUiState.Error(result.exception)

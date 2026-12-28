@@ -13,10 +13,10 @@ class OrdersRepository(
   private val apolloClient: ApolloClient,
 ) {
 
-  suspend fun getOrders(projectId: String? = null, status: String? = null): Result<List<OrderSummary>> {
+  suspend fun getOrders(projectId: String, status: String? = null): Result<List<OrderSummary>> {
     return try {
       val query = GetOrdersQuery(
-        projectId = Optional.presentIfNotNull(projectId),
+        projectId = projectId,
         status = Optional.presentIfNotNull(status),
       )
       val response = apolloClient.query(query).execute()

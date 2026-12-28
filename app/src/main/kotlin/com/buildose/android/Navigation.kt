@@ -107,12 +107,6 @@ private val TOP_LEVEL_DESTINATIONS = listOf(
     selectedIcon = Icons.Rounded.Apartment,
     unselectedIcon = Icons.Outlined.Apartment,
   ),
-  TopLevelDestination(
-    route = Orders,
-    label = "Orders",
-    selectedIcon = Icons.AutoMirrored.Rounded.ReceiptLong,
-    unselectedIcon = Icons.AutoMirrored.Outlined.ReceiptLong,
-  ),
 )
 
 private val TOP_LEVEL_KEYS: Set<NavKey> = TOP_LEVEL_DESTINATIONS.map { it.route }.toSet()
@@ -270,14 +264,10 @@ fun MainNavigation(
                     },
                     onOpenProjects = { navigator.navigate(Projects) },
                     onOpenRfqs = {
-                      requestedProcurementTab = ProcurementTab.RFQS
-                      procurementTabNonce++
-                      navigator.navigate(Orders)
+                      navigator.navigate(Projects)
                     },
                     onOpenOrders = {
-                      requestedProcurementTab = ProcurementTab.ORDERS
-                      procurementTabNonce++
-                      navigator.navigate(Orders)
+                      navigator.navigate(Projects)
                     },
                     onOpenProduct = { productId -> navigator.navigate(ProductDetail(productId)) },
                     onOpenProject = { projectId -> navigator.navigate(ProjectDetail(projectId)) },
@@ -324,31 +314,6 @@ fun MainNavigation(
                     headline = "Manage project BOQs, site spaces, and material schedules.",
                     promptTitle = "Sign in to view Projects",
                     promptBody = "Projects are tied to your Buildose organization. Browse Home or Catalog freely, or sign in to continue.",
-                    contentBottomPadding = bottomBarPadding,
-                    onLoginSuccess = onLoginSuccess,
-                  )
-                }
-              }
-              entry<Orders> {
-                if (isAuthenticated) {
-                  ProcurementHubScreen(
-                    initialTab = ProcurementTab.ORDERS,
-                    requestedTab = requestedProcurementTab,
-                    tabRequestNonce = procurementTabNonce,
-                    onTabRequestConsumed = { requestedProcurementTab = null },
-                    contentBottomPadding = bottomBarPadding,
-                    onRfqClick = { rfq ->
-                      navigator.navigate(RfqDetail(rfq.id))
-                    },
-                    onOrderClick = { order ->
-                      navigator.navigate(OrderDetail(order.id))
-                    },
-                  )
-                } else {
-                  LoginScreen(
-                    headline = "Compare dealer quotes and track site dispatches.",
-                    promptTitle = "Sign in to Procurement Hub",
-                    promptBody = "Sign in with your Buildose account to manage RFQs, quotes, purchase orders, and deliveries.",
                     contentBottomPadding = bottomBarPadding,
                     onLoginSuccess = onLoginSuccess,
                   )

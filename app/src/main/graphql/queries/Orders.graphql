@@ -1,4 +1,4 @@
-query GetOrders($projectId: ID, $status: String) {
+query GetOrders($projectId: ID!, $status: String) {
   orders(projectId: $projectId, status: $status) {
     id
     orderNumber
