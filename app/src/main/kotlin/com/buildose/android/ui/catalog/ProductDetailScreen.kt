@@ -329,7 +329,7 @@ internal fun ProductDetailScreenContent(
               modifier = Modifier.fillMaxWidth(),
             ) {
               Text(
-                text = "No projects found in your workspace yet.",
+                text = "No projects found in your account yet.",
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(14.dp),
@@ -980,16 +980,6 @@ internal fun ProductDetailScreenContent(
                     selected = false,
                     onClick = { loaded.brandId?.let(onOpenBrand) },
                   )
-                  effectiveSpecs
-                    .filter { it.value.isNotBlank() && it.value.length <= 24 }
-                    .take(4)
-                    .forEach { spec ->
-                      BuildoseFilterPillChip(
-                        label = listOfNotNull(spec.value, spec.unit).joinToString(" "),
-                        selected = false,
-                        onClick = { loaded.categoryId?.let(onOpenCategory) },
-                      )
-                    }
                 }
               }
             }

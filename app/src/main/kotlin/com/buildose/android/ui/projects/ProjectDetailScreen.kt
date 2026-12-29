@@ -244,7 +244,7 @@ internal fun ProjectDetailScreenContent(
               )
               Column(modifier = Modifier.weight(1f)) {
                 Text(
-                  text = detail?.summary?.name ?: "Project Workspace",
+                  text = detail?.summary?.name ?: "Project",
                   style = MaterialTheme.typography.titleLarge,
                   color = MaterialTheme.colorScheme.onSurface,
                   maxLines = 1,
@@ -373,7 +373,7 @@ internal fun ProjectDetailScreenContent(
     when (uiState) {
       is ProjectDetailUiState.Loading -> {
         BuildoseLoadingState(
-          message = "Loading project workspace...",
+          message = "Loading project...",
           modifier = Modifier.padding(innerPadding),
         )
       }

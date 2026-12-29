@@ -120,7 +120,7 @@ internal fun ProjectsScreenContent(
       title = { Text("Create a New Project") },
       text = {
         Text(
-          "Projects and site addresses are provisioned from your Buildose organization workspace. Once created on buildose.com, tap Refresh to sync it here.",
+          "Projects and site addresses come from your Buildose studio account. Once created on buildose.com, tap Refresh to bring them here.",
         )
       },
       confirmButton = {

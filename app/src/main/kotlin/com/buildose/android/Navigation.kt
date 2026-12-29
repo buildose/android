@@ -311,9 +311,9 @@ fun MainNavigation(
                   )
                 } else {
                   LoginScreen(
-                    headline = "Manage project BOQs, site spaces, and material schedules.",
+                    headline = "Organize project material lists, rooms, and schedules.",
                     promptTitle = "Sign in to view Projects",
-                    promptBody = "Projects are tied to your Buildose organization. Browse Home or Catalog freely, or sign in to continue.",
+                    promptBody = "Projects are saved to your Buildose studio account. Browse Home or Catalog freely, or sign in to continue.",
                     contentBottomPadding = bottomBarPadding,
                     onLoginSuccess = onLoginSuccess,
                   )
@@ -331,9 +331,9 @@ fun MainNavigation(
                   )
                 } else {
                   LoginScreen(
-                    headline = "Connect your Buildose workspace.",
+                    headline = "Your studio profile, all in one place.",
                     promptTitle = "Sign in to Account",
-                    promptBody = "Access your builder profile, organization workspace, and OAuth session controls.",
+                    promptBody = "View your profile, studio details, and account settings.",
                     onBack = { navigator.goBack() },
                     onLoginSuccess = onLoginSuccess,
                   )

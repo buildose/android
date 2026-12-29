@@ -51,6 +51,9 @@ sealed interface CatalogUiState {
     val ideaBoards: List<IdeaBoard> = emptyList(),
     val recentSearches: List<String> = emptyList(),
     val compareProductIds: List<String> = emptyList(),
+    val compareSkuSelections: Map<String, String> = emptyMap(),
+    val compareProductDetails: Map<String, ProductItem> = emptyMap(),
+    val isLoadingCompareDetails: Boolean = false,
     val activeProject: ProjectSummary? = null,
     val isRefreshingProducts: Boolean = false,
     val isLoadingMore: Boolean = false,
@@ -409,6 +412,28 @@ class CatalogViewModel(
     emitTrigger(updated)
   }
 
+  fun applyAllFilters(
+    categoryId: String?,
+    subcategoryId: String?,
+    brandId: String?,
+    sortBy: ProductSortOption,
+    specFilters: Map<String, List<String>>,
+    swatchColors: List<String>,
+  ) {
+    val current = _uiState.value as? CatalogUiState.Success ?: return
+    val updated = current.copy(
+      selectedCategoryId = categoryId,
+      selectedSubcategoryId = subcategoryId,
+      selectedBrandId = brandId,
+      sortBy = sortBy,
+      selectedSpecFilters = specFilters,
+      selectedSwatchColors = swatchColors,
+      savedOnly = false,
+    )
+    _uiState.value = updated
+    emitTrigger(updated)
+  }
+
   fun toggleSavedOnly() {
     val current = _uiState.value as? CatalogUiState.Success ?: return
     val updated = current.copy(savedOnly = !current.savedOnly)
@@ -477,17 +502,80 @@ class CatalogViewModel(
   fun toggleCompare(productId: String) {
     val current = _uiState.value as? CatalogUiState.Success ?: return
     val list = current.compareProductIds
+    val removedId: String?
     val next = when {
-      productId in list -> list - productId
-      list.size < 3 -> list + productId
-      else -> list.drop(1) + productId
+      productId in list -> {
+        removedId = productId
+        list - productId
+      }
+      list.size < 3 -> {
+        removedId = null
+        list + productId
+      }
+      else -> {
+        removedId = list.first()
+        list.drop(1) + productId
+      }
     }
-    _uiState.value = current.copy(compareProductIds = next)
+    val nextSelections = if (removedId != null) {
+      current.compareSkuSelections - removedId
+    } else {
+      current.compareSkuSelections
+    }
+    _uiState.value = current.copy(
+      compareProductIds = next,
+      compareSkuSelections = nextSelections,
+    )
+    if (productId in next && productId !in current.compareProductDetails) {
+      fetchCompareProductDetails(listOf(productId))
+    }
+  }
+
+  fun selectCompareSku(productId: String, skuId: String) {
+    val current = _uiState.value as? CatalogUiState.Success ?: return
+    if (current.compareSkuSelections[productId] == skuId) return
+    _uiState.value = current.copy(
+      compareSkuSelections = current.compareSkuSelections + (productId to skuId),
+    )
+  }
+
+  fun refreshCompareDetails() {
+    val current = _uiState.value as? CatalogUiState.Success ?: return
+    val missingIds = current.compareProductIds.filter { it !in current.compareProductDetails }
+    if (missingIds.isNotEmpty()) {
+      fetchCompareProductDetails(missingIds)
+    }
+  }
+
+  private fun fetchCompareProductDetails(productIds: List<String>) {
+    val targetIds = productIds.distinct()
+    if (targetIds.isEmpty()) return
+    val current = _uiState.value as? CatalogUiState.Success ?: return
+    _uiState.value = current.copy(isLoadingCompareDetails = true)
+    viewModelScope.launch {
+      val fetched = mutableMapOf<String, ProductItem>()
+      targetIds.forEach { id ->
+        val res = catalogRepository.getProductDetail(id)
+        if (res is Result.Success) {
+          fetched[id] = res.data
+        }
+      }
+      val latest = _uiState.value as? CatalogUiState.Success ?: return@launch
+      _uiState.value = latest.copy(
+        compareProductDetails = latest.compareProductDetails + fetched,
+        isLoadingCompareDetails = false,
+      )
+    }
   }
 
   fun clearCompare() {
     val current = _uiState.value as? CatalogUiState.Success ?: return
-    _uiState.value = current.copy(compareProductIds = emptyList())
+    _uiState.value = current.copy(
+      compareProductIds = emptyList(),
+      compareSkuSelections = emptyMap(),
+      compareProductDetails = emptyMap(),
+      isLoadingCompareDetails = false,
+    )
   }
 
   fun quickPinToActiveProject(product: ProductItem) {

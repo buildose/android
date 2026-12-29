@@ -330,7 +330,15 @@ class CatalogRepository(
         val facets = response.data?.catalogFacets
           ?.filter { it.isFilterable }
           ?.mapNotNull { attr ->
-            val values = attr.values.filter { it.isNotBlank() }
+            val buckets = attr.facetBuckets
+              .filter { it.value.isNotBlank() && it.count > 0 }
+              .map { FacetBucket(value = it.value, count = it.count) }
+              .sortedByDescending { it.count }
+            val values = if (buckets.isNotEmpty()) {
+              buckets.map { it.value }
+            } else {
+              attr.values.filter { it.isNotBlank() }
+            }
             if (values.isEmpty()) return@mapNotNull null
             CatalogFacet(
               key = attr.key,
@@ -338,6 +346,7 @@ class CatalogRepository(
               unit = attr.unit,
               isFilterable = attr.isFilterable,
               values = values,
+              buckets = buckets,
             )
           }
           ?: emptyList()

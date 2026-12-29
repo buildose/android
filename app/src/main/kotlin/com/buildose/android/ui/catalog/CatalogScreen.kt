@@ -10,17 +10,20 @@ import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.consumeWindowInsets
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -50,6 +53,8 @@ import androidx.compose.material.icons.rounded.CloudOff
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.FavoriteBorder
 import androidx.compose.material.icons.rounded.GridView
+import androidx.compose.material.icons.rounded.KeyboardArrowDown
+import androidx.compose.material.icons.rounded.KeyboardArrowUp
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.RestartAlt
 import androidx.compose.material.icons.rounded.Search
@@ -103,6 +108,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.buildose.android.data.BrandSummary
 import com.buildose.android.data.CatalogCategory
 import com.buildose.android.data.CatalogFacet
+import com.buildose.android.data.FacetBucket
 import com.buildose.android.data.ProductItem
 import com.buildose.android.data.ProductSkuOption
 import com.buildose.android.data.ProductSortOption
@@ -194,6 +200,9 @@ fun CatalogScreen(
     onApplyFilterOptions = { sort, brandId ->
       viewModel.applyFilterOptions(sort, brandId)
     },
+    onApplyAllFilters = { categoryId, subcategoryId, brandId, sort, specFilters, swatchColors ->
+      viewModel.applyAllFilters(categoryId, subcategoryId, brandId, sort, specFilters, swatchColors)
+    },
     onToggleSavedOnly = { viewModel.toggleSavedOnly() },
     onToggleSaved = { viewModel.toggleSaved(it) },
     onToggleViewMode = { viewModel.toggleViewMode() },
@@ -202,6 +211,8 @@ fun CatalogScreen(
     onToggleProductInBoard = { boardId, productId -> viewModel.toggleProductInBoard(boardId, productId) },
     onCreateBoardAndSave = { name, productId -> viewModel.createBoardAndSave(name, productId) },
     onToggleCompare = { viewModel.toggleCompare(it) },
+    onSelectCompareSku = { productId, skuId -> viewModel.selectCompareSku(productId, skuId) },
+    onOpenCompare = { viewModel.refreshCompareDetails() },
     onClearCompare = { viewModel.clearCompare() },
     onQuickPinToBoq = { viewModel.quickPinToActiveProject(it) },
     onClearFeedback = { viewModel.clearFeedback() },
@@ -228,6 +239,14 @@ internal fun CatalogScreenContent(
   onSubmitSearch: (String) -> Unit = onSearchQueryChange,
   onClearRecentSearches: () -> Unit = {},
   onApplyFilterOptions: (ProductSortOption, String?) -> Unit = { _, _ -> },
+  onApplyAllFilters: (
+    categoryId: String?,
+    subcategoryId: String?,
+    brandId: String?,
+    sortBy: ProductSortOption,
+    specFilters: Map<String, List<String>>,
+    swatchColors: List<String>,
+  ) -> Unit = { _, _, _, _, _, _ -> },
   onToggleSavedOnly: () -> Unit = {},
   onToggleSaved: (String) -> Unit = {},
   onToggleViewMode: () -> Unit = {},
@@ -236,6 +255,8 @@ internal fun CatalogScreenContent(
   onToggleProductInBoard: (String, String) -> Unit = { _, _ -> },
   onCreateBoardAndSave: (String, String) -> Unit = { _, _ -> },
   onToggleCompare: (String) -> Unit = {},
+  onSelectCompareSku: (String, String) -> Unit = { _, _ -> },
+  onOpenCompare: () -> Unit = {},
   onClearCompare: () -> Unit = {},
   onQuickPinToBoq: (ProductItem) -> Unit = {},
   onClearFeedback: () -> Unit = {},
@@ -291,10 +312,14 @@ internal fun CatalogScreenContent(
       onDismiss = { activeFacetSheet = null },
     )
   }
-  val compareProducts = remember(successState?.products, successState?.compareProductIds) {
+  val compareProducts = remember(
+    successState?.products,
+    successState?.compareProductIds,
+    successState?.compareProductDetails,
+  ) {
     if (successState == null) emptyList()
     else successState.compareProductIds.mapNotNull { id ->
-      successState.products.firstOrNull { it.id == id }
+      successState.compareProductDetails[id] ?: successState.products.firstOrNull { it.id == id }
     }
   }
 
@@ -306,12 +331,10 @@ internal fun CatalogScreenContent(
 
   if (showFilterSheet && successState != null) {
     CatalogFilterSortSheet(
-      currentSort = successState.sortBy,
-      currentBrandId = successState.selectedBrandId,
-      brands = successState.brands,
+      state = successState,
       onDismiss = { showFilterSheet = false },
-      onApply = { sort, brandId ->
-        onApplyFilterOptions(sort, brandId)
+      onApply = { categoryId, subcategoryId, brandId, sort, specFilters, swatchColors ->
+        onApplyAllFilters(categoryId, subcategoryId, brandId, sort, specFilters, swatchColors)
         showFilterSheet = false
       },
       onReset = {
@@ -321,9 +344,12 @@ internal fun CatalogScreenContent(
     )
   }
 
-  if (showCompareSheet && compareProducts.isNotEmpty()) {
+  if (showCompareSheet && compareProducts.isNotEmpty() && successState != null) {
     MaterialComparisonSheet(
       products = compareProducts,
+      selectedSkuIds = successState.compareSkuSelections,
+      isLoadingDetails = successState.isLoadingCompareDetails,
+      onSelectSku = onSelectCompareSku,
       onDismiss = { showCompareSheet = false },
       onRemove = onToggleCompare,
       onOpenProduct = { product ->
@@ -373,14 +399,19 @@ internal fun CatalogScreenContent(
 
         is CatalogUiState.Success -> {
           val selectedRoot = uiState.categories.firstOrNull { it.id == uiState.selectedCategoryId }
-          val hasActiveFilter = uiState.selectedCategoryId != null ||
-            uiState.selectedSubcategoryId != null ||
-            uiState.selectedBrandId != null ||
+          val activeSpecCount = uiState.selectedSpecFilters.values.sumOf { it.size }
+          val activeFilterCount = listOfNotNull(
+            uiState.selectedCategoryId,
+            uiState.selectedSubcategoryId,
+            uiState.selectedBrandId,
+          ).size +
+            (if (uiState.sortBy != ProductSortOption.RELEVANCE) 1 else 0) +
+            activeSpecCount +
+            uiState.selectedSwatchColors.size
+          val hasActiveFilter = activeFilterCount > 0 ||
             uiState.searchQuery.isNotBlank() ||
-            uiState.savedOnly ||
-            uiState.sortBy != ProductSortOption.RELEVANCE
-          val hasSheetOverrides = uiState.sortBy != ProductSortOption.RELEVANCE ||
-            uiState.selectedBrandId != null
+            uiState.savedOnly
+          val hasSheetOverrides = activeFilterCount > 0
 
           Column(modifier = Modifier.fillMaxSize()) {
             CatalogHeaderBand(
@@ -429,7 +460,7 @@ internal fun CatalogScreenContent(
                     ) {
                       item(key = "cat_all") {
                         BuildoseFilterPillChip(
-                          label = "All Trades",
+                          label = "All Materials",
                           selected = uiState.selectedCategoryId == null,
                           onClick = {
                             haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
@@ -485,43 +516,6 @@ internal fun CatalogScreenContent(
                 }
               }
 
-              if (uiState.brands.isNotEmpty()) {
-                item(key = "brands_strip") {
-                  LazyRow(
-                    contentPadding = PaddingValues(horizontal = 16.dp),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                  ) {
-                    items(uiState.brands, key = { it.id }, contentType = { "brand" }) { brand ->
-                      val selected = uiState.selectedBrandId == brand.id
-                      BuildoseFilterPillChip(
-                        label = brand.name,
-                        selected = selected,
-                        onClick = {
-                          haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                          onSelectBrand(if (selected) null else brand.id)
-                        },
-                        leadingIcon = if (brand.isVerified) {
-                          {
-                            Icon(
-                              imageVector = Icons.Rounded.Verified,
-                              contentDescription = null,
-                              tint = if (selected) {
-                                MaterialTheme.colorScheme.onPrimaryContainer
-                              } else {
-                                BuildoseTerracotta
-                              },
-                              modifier = Modifier.size(14.dp),
-                            )
-                          }
-                        } else {
-                          null
-                        },
-                      )
-                    }
-                  }
-                }
-              }
-
               if (uiState.productsError != null) {
                 item(key = "products_error") {
                   Surface(
@@ -569,6 +563,9 @@ internal fun CatalogScreenContent(
                 }
               } else {
                 item(key = "view_mode_and_facets") {
+                  val selectedBrandName = remember(uiState.brands, uiState.selectedBrandId) {
+                    uiState.brands.firstOrNull { it.id == uiState.selectedBrandId }?.name
+                  }
                   Row(
                     modifier = Modifier
                       .fillMaxWidth()
@@ -576,34 +573,106 @@ internal fun CatalogScreenContent(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                   ) {
+                    Surface(
+                      onClick = {
+                        haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        showFilterSheet = true
+                      },
+                      shape = CircleShape,
+                      color = if (activeFilterCount > 0) {
+                        MaterialTheme.colorScheme.primaryContainer
+                      } else {
+                        MaterialTheme.colorScheme.surfaceContainerLowest
+                      },
+                      border = BorderStroke(
+                        width = 1.dp,
+                        color = if (activeFilterCount > 0) {
+                          MaterialTheme.colorScheme.primary
+                        } else {
+                          MaterialTheme.colorScheme.outlineVariant
+                        },
+                      ),
+                    ) {
+                      Row(
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                      ) {
+                        Icon(
+                          imageVector = Icons.Rounded.Tune,
+                          contentDescription = "Filters",
+                          tint = if (activeFilterCount > 0) {
+                            MaterialTheme.colorScheme.primary
+                          } else {
+                            MaterialTheme.colorScheme.onSurface
+                          },
+                          modifier = Modifier.size(16.dp),
+                        )
+                        Text(
+                          text = if (activeFilterCount > 0) "Filters ($activeFilterCount)" else "Filters",
+                          style = MaterialTheme.typography.labelMedium,
+                          fontWeight = FontWeight.SemiBold,
+                          color = if (activeFilterCount > 0) {
+                            MaterialTheme.colorScheme.onPrimaryContainer
+                          } else {
+                            MaterialTheme.colorScheme.onSurface
+                          },
+                        )
+                      }
+                    }
                     LazyRow(
                       modifier = Modifier.weight(1f),
                       horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
-                      items(uiState.facets, key = { it.key }) { facet ->
-                        val activeCount = uiState.selectedSpecFilters[facet.key].orEmpty().size
-                        BuildoseFilterPillChip(
-                          label = if (activeCount > 0) "${facet.label} ($activeCount)" else facet.label,
-                          selected = activeCount > 0,
-                          onClick = {
-                            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                            activeFacetSheet = facet
-                          },
-                        )
+                      if (uiState.sortBy != ProductSortOption.RELEVANCE) {
+                        item(key = "active_sort") {
+                          BuildoseFilterPillChip(
+                            label = uiState.sortBy.label,
+                            selected = true,
+                            onClick = {
+                              haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                              showFilterSheet = true
+                            },
+                          )
+                        }
                       }
-                      items(uiState.availableSwatchColors, key = { "swatch_$it" }) { hex ->
-                        val selected = hex in uiState.selectedSwatchColors
-                        BuildoseFilterPillChip(
-                          label = hex.uppercase(),
-                          selected = selected,
-                          leadingIcon = {
-                            BuildoseSwatchDot(hex = hex, size = 12.dp)
-                          },
-                          onClick = {
-                            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                            onToggleSwatchColor(hex)
-                          },
-                        )
+                      if (selectedBrandName != null) {
+                        item(key = "active_brand") {
+                          BuildoseFilterPillChip(
+                            label = selectedBrandName,
+                            selected = true,
+                            onClick = {
+                              haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                              onSelectBrand(null)
+                            },
+                          )
+                        }
+                      }
+                      uiState.selectedSpecFilters.forEach { (key, values) ->
+                        values.forEach { value ->
+                          item(key = "active_spec_${key}_$value") {
+                            BuildoseFilterPillChip(
+                              label = value,
+                              selected = true,
+                              onClick = {
+                                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                onToggleSpecFilterValue(key, value)
+                              },
+                            )
+                          }
+                        }
+                      }
+                      if (uiState.facets.isNotEmpty() && activeSpecCount == 0 && selectedBrandName == null && uiState.sortBy == ProductSortOption.RELEVANCE) {
+                        items(uiState.facets.take(4), key = { "quick_facet_${it.key}" }) { facet ->
+                          BuildoseFilterPillChip(
+                            label = facet.label,
+                            selected = false,
+                            onClick = {
+                              haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                              activeFacetSheet = facet
+                            },
+                          )
+                        }
                       }
                     }
                     Surface(
@@ -732,6 +801,7 @@ internal fun CatalogScreenContent(
               onClear = onClearCompare,
               onCompare = {
                 haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                onOpenCompare()
                 showCompareSheet = true
               },
             )
@@ -957,13 +1027,6 @@ private fun CatalogHeaderBand(
             )
           },
         )
-        if (state.sortBy != ProductSortOption.RELEVANCE) {
-          BuildoseFilterPillChip(
-            label = state.sortBy.label,
-            selected = true,
-            onClick = onOpenFilters,
-          )
-        }
         if (hasActiveFilter) {
           BuildoseFilterPillChip(
             label = "Reset",
@@ -1293,124 +1356,664 @@ private fun CompareFloatingTray(
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 private fun CatalogFilterSortSheet(
-  currentSort: ProductSortOption,
-  currentBrandId: String?,
-  brands: List<BrandSummary>,
+  state: CatalogUiState.Success,
   onDismiss: () -> Unit,
-  onApply: (ProductSortOption, String?) -> Unit,
+  onApply: (
+    categoryId: String?,
+    subcategoryId: String?,
+    brandId: String?,
+    sortBy: ProductSortOption,
+    specFilters: Map<String, List<String>>,
+    swatchColors: List<String>,
+  ) -> Unit,
   onReset: () -> Unit,
 ) {
   val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-  var selectedSort by remember { mutableStateOf(currentSort) }
-  var selectedBrandId by remember { mutableStateOf(currentBrandId) }
+  var selectedCategoryId by remember { mutableStateOf(state.selectedCategoryId) }
+  var selectedSubcategoryId by remember { mutableStateOf(state.selectedSubcategoryId) }
+  var selectedBrandId by remember { mutableStateOf(state.selectedBrandId) }
+  var selectedSort by remember { mutableStateOf(state.sortBy) }
+  var selectedSpecFilters by remember { mutableStateOf(state.selectedSpecFilters) }
+  var selectedSwatchColors by remember { mutableStateOf(state.selectedSwatchColors) }
+
+  var categoryExpanded by remember { mutableStateOf(true) }
+  var expandedParentIds by remember {
+    mutableStateOf(
+      setOfNotNull(state.selectedCategoryId ?: state.categories.firstOrNull()?.id),
+    )
+  }
+  var colorExpanded by remember { mutableStateOf(true) }
+  var brandExpanded by remember { mutableStateOf(state.selectedBrandId != null) }
+  var sortExpanded by remember { mutableStateOf(state.sortBy != ProductSortOption.RELEVANCE) }
+  var expandedFacetKeys by remember {
+    mutableStateOf(
+      state.facets.take(2).map { it.key }.toSet() + state.selectedSpecFilters.keys,
+    )
+  }
+
+  val colorFacet = remember(state.facets) {
+    state.facets.firstOrNull { facet ->
+      facet.key.equals("color", ignoreCase = true) ||
+        facet.key.equals("colour", ignoreCase = true) ||
+        facet.label.equals("color", ignoreCase = true) ||
+        facet.label.equals("colour", ignoreCase = true)
+    }
+  }
+  val otherFacets = remember(state.facets, colorFacet) {
+    state.facets.filterNot { it.key == colorFacet?.key }
+  }
+
+  fun toggleSpecValue(key: String, value: String) {
+    val existing = selectedSpecFilters[key].orEmpty()
+    val nextValues = if (value in existing) existing - value else existing + value
+    selectedSpecFilters = if (nextValues.isEmpty()) {
+      selectedSpecFilters - key
+    } else {
+      selectedSpecFilters + (key to nextValues)
+    }
+  }
 
   ModalBottomSheet(
     onDismissRequest = onDismiss,
     sheetState = sheetState,
+    dragHandle = null,
     containerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
     shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
   ) {
     Column(
       modifier = Modifier
         .fillMaxWidth()
-        .navigationBarsPadding()
-        .verticalScroll(rememberScrollState())
-        .padding(horizontal = 20.dp)
-        .padding(bottom = 24.dp),
-      verticalArrangement = Arrangement.spacedBy(18.dp),
+        .navigationBarsPadding(),
     ) {
+      // Web-style header: tinted filter icon + "Filters" + close X
       Row(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier
+          .fillMaxWidth()
+          .padding(horizontal = 20.dp, vertical = 16.dp),
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically,
       ) {
-        Text(
-          text = "Filter & Sort Materials",
-          style = MaterialTheme.typography.titleLarge,
-          fontWeight = FontWeight.Bold,
-        )
-        TextButton(onClick = onReset) {
-          Text("Reset All")
-        }
-      }
-
-      Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text(
-          text = "Sort By",
-          style = MaterialTheme.typography.labelLarge,
-          color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-        FlowRow(
-          horizontalArrangement = Arrangement.spacedBy(8.dp),
-          verticalArrangement = Arrangement.spacedBy(8.dp),
+        Row(
+          verticalAlignment = Alignment.CenterVertically,
+          horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-          ProductSortOption.entries.forEach { option ->
-            BuildoseFilterPillChip(
-              label = option.label,
-              selected = selectedSort == option,
-              onClick = { selectedSort = option },
-            )
+          Surface(
+            shape = RoundedCornerShape(10.dp),
+            color = MaterialTheme.colorScheme.primaryContainer,
+            modifier = Modifier.size(36.dp),
+          ) {
+            Box(contentAlignment = Alignment.Center) {
+              Icon(
+                imageVector = Icons.Rounded.Tune,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.size(18.dp),
+              )
+            }
           }
+          Text(
+            text = "Filters",
+            style = MaterialTheme.typography.titleLarge,
+            fontWeight = FontWeight.Bold,
+          )
+        }
+        IconButton(onClick = onDismiss) {
+          Icon(
+            imageVector = Icons.Rounded.Close,
+            contentDescription = "Close filters",
+            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+          )
         }
       }
+      HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f))
 
-      if (brands.isNotEmpty()) {
-        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-          Text(
-            text = "Manufacturer Brand",
-            style = MaterialTheme.typography.labelLarge,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-          )
+      Column(
+        modifier = Modifier
+          .weight(1f, fill = false)
+          .verticalScroll(rememberScrollState())
+          .padding(horizontal = 20.dp, vertical = 12.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp),
+      ) {
+        // CATEGORY hierarchical accordion tree
+        if (state.categories.isNotEmpty()) {
+          FilterAccordionSection(
+            title = "CATEGORY",
+            expanded = categoryExpanded,
+            onToggle = { categoryExpanded = !categoryExpanded },
+          ) {
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+              state.categories.forEach { parent ->
+                val isParentSelected = selectedCategoryId == parent.id
+                val isExpanded = parent.id in expandedParentIds
+                Surface(
+                  onClick = {
+                    if (parent.children.isNotEmpty()) {
+                      expandedParentIds = if (isExpanded) {
+                        expandedParentIds - parent.id
+                      } else {
+                        expandedParentIds + parent.id
+                      }
+                    } else {
+                      val next = if (isParentSelected && selectedSubcategoryId == null) null else parent.id
+                      if (next != selectedCategoryId) selectedSpecFilters = emptyMap()
+                      selectedCategoryId = next
+                      selectedSubcategoryId = null
+                    }
+                  },
+                  shape = RoundedCornerShape(10.dp),
+                  color = if (isParentSelected && selectedSubcategoryId == null) {
+                    MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.65f)
+                  } else {
+                    MaterialTheme.colorScheme.surfaceContainerLowest
+                  },
+                  modifier = Modifier.fillMaxWidth(),
+                ) {
+                  Row(
+                    modifier = Modifier
+                      .fillMaxWidth()
+                      .padding(horizontal = 12.dp, vertical = 10.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                  ) {
+                    Text(
+                      text = parent.name,
+                      style = MaterialTheme.typography.bodyMedium,
+                      fontWeight = if (isParentSelected) FontWeight.SemiBold else FontWeight.Medium,
+                      color = if (isParentSelected) {
+                        MaterialTheme.colorScheme.primary
+                      } else {
+                        MaterialTheme.colorScheme.onSurface
+                      },
+                      modifier = Modifier.weight(1f),
+                    )
+                    if (parent.children.isNotEmpty()) {
+                      Icon(
+                        imageVector = if (isExpanded) {
+                          Icons.Rounded.KeyboardArrowUp
+                        } else {
+                          Icons.Rounded.KeyboardArrowDown
+                        },
+                        contentDescription = null,
+                        tint = if (isParentSelected) {
+                          MaterialTheme.colorScheme.primary
+                        } else {
+                          MaterialTheme.colorScheme.onSurfaceVariant
+                        },
+                        modifier = Modifier.size(18.dp),
+                      )
+                    }
+                  }
+                }
+
+                AnimatedVisibility(visible = parent.children.isNotEmpty() && isExpanded) {
+                  Row(
+                    modifier = Modifier
+                      .fillMaxWidth()
+                      .height(IntrinsicSize.Min)
+                      .padding(start = 14.dp, top = 2.dp, bottom = 6.dp),
+                  ) {
+                    Box(
+                      modifier = Modifier
+                        .width(1.5.dp)
+                        .fillMaxHeight()
+                        .background(MaterialTheme.colorScheme.outlineVariant),
+                    )
+                    Column(
+                      modifier = Modifier
+                        .weight(1f)
+                        .padding(start = 10.dp),
+                      verticalArrangement = Arrangement.spacedBy(2.dp),
+                    ) {
+                      val allSelected = isParentSelected && selectedSubcategoryId == null
+                      FilterTreeItemRow(
+                        label = "All ${parent.name}",
+                        selected = allSelected,
+                        accentText = true,
+                        onClick = {
+                          if (selectedCategoryId != parent.id) selectedSpecFilters = emptyMap()
+                          selectedCategoryId = parent.id
+                          selectedSubcategoryId = null
+                        },
+                      )
+                      parent.children.forEach { child ->
+                        val childSelected = selectedSubcategoryId == child.id
+                        FilterTreeItemRow(
+                          label = child.name,
+                          selected = childSelected,
+                          onClick = {
+                            if (selectedCategoryId != parent.id) selectedSpecFilters = emptyMap()
+                            selectedCategoryId = parent.id
+                            selectedSubcategoryId = if (childSelected) null else child.id
+                          },
+                        )
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+          HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+        }
+
+        // COLOR accordion (prefers named facet buckets with counts; falls back to swatch dots)
+        if (colorFacet != null || state.availableSwatchColors.isNotEmpty()) {
+          FilterAccordionSection(
+            title = colorFacet?.label?.uppercase() ?: "COLOR",
+            expanded = colorExpanded,
+            onToggle = { colorExpanded = !colorExpanded },
+          ) {
+            FlowRow(
+              horizontalArrangement = Arrangement.spacedBy(8.dp),
+              verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+              if (colorFacet != null) {
+                val selectedColors = selectedSpecFilters[colorFacet.key].orEmpty()
+                val entries = if (colorFacet.buckets.isNotEmpty()) {
+                  colorFacet.buckets
+                } else {
+                  colorFacet.values.map { FacetBucket(it, 0) }
+                }
+                entries.forEach { bucket ->
+                  val isSelected = bucket.value in selectedColors
+                  val label = if (bucket.count > 0) "${bucket.value} (${bucket.count})" else bucket.value
+                  Surface(
+                    onClick = { toggleSpecValue(colorFacet.key, bucket.value) },
+                    shape = RoundedCornerShape(10.dp),
+                    color = if (isSelected) {
+                      MaterialTheme.colorScheme.primaryContainer
+                    } else {
+                      MaterialTheme.colorScheme.surfaceContainerLowest
+                    },
+                    border = BorderStroke(
+                      width = 1.dp,
+                      color = if (isSelected) {
+                        MaterialTheme.colorScheme.primary
+                      } else {
+                        MaterialTheme.colorScheme.outlineVariant
+                      },
+                    ),
+                  ) {
+                    Text(
+                      text = label,
+                      style = MaterialTheme.typography.bodySmall,
+                      fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
+                      color = if (isSelected) {
+                        MaterialTheme.colorScheme.onPrimaryContainer
+                      } else {
+                        MaterialTheme.colorScheme.onSurface
+                      },
+                      modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                    )
+                  }
+                }
+              } else {
+                state.availableSwatchColors.forEachIndexed { idx, hex ->
+                  val isSelected = hex in selectedSwatchColors
+                  Surface(
+                    onClick = {
+                      selectedSwatchColors = if (isSelected) {
+                        selectedSwatchColors - hex
+                      } else {
+                        selectedSwatchColors + hex
+                      }
+                    },
+                    shape = CircleShape,
+                    color = if (isSelected) {
+                      MaterialTheme.colorScheme.primaryContainer
+                    } else {
+                      MaterialTheme.colorScheme.surfaceContainerLowest
+                    },
+                    border = BorderStroke(
+                      width = if (isSelected) 1.5.dp else 1.dp,
+                      color = if (isSelected) {
+                        MaterialTheme.colorScheme.primary
+                      } else {
+                        MaterialTheme.colorScheme.outlineVariant
+                      },
+                    ),
+                  ) {
+                    Row(
+                      modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
+                      verticalAlignment = Alignment.CenterVertically,
+                      horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                      BuildoseSwatchDot(hex = hex, fallbackIndex = idx, size = 14.dp)
+                      if (isSelected) {
+                        Icon(
+                          imageVector = Icons.Rounded.Check,
+                          contentDescription = null,
+                          tint = MaterialTheme.colorScheme.primary,
+                          modifier = Modifier.size(14.dp),
+                        )
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+          HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+        }
+
+        // Dynamic spec facet accordions (FINISH, THICKNESS, MATERIAL, etc.)
+        otherFacets.forEach { facet ->
+          val isExpanded = facet.key in expandedFacetKeys
+          val selectedValues = selectedSpecFilters[facet.key].orEmpty()
+          val title = facet.unit?.takeIf { it.isNotBlank() }
+            ?.let { "${facet.label} ($it)" }
+            ?: facet.label
+          FilterAccordionSection(
+            title = title.uppercase(),
+            expanded = isExpanded,
+            badgeCount = selectedValues.size,
+            onToggle = {
+              expandedFacetKeys = if (isExpanded) {
+                expandedFacetKeys - facet.key
+              } else {
+                expandedFacetKeys + facet.key
+              }
+            },
+          ) {
+            val entries = if (facet.buckets.isNotEmpty()) {
+              facet.buckets
+            } else {
+              facet.values.map { FacetBucket(it, 0) }
+            }
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+              entries.forEach { bucket ->
+                val isSelected = bucket.value in selectedValues
+                FilterFacetValueRow(
+                  label = bucket.value,
+                  count = bucket.count.takeIf { it > 0 },
+                  selected = isSelected,
+                  onClick = { toggleSpecValue(facet.key, bucket.value) },
+                )
+              }
+            }
+          }
+          HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+        }
+
+        // BRAND accordion (all brands, not truncated)
+        if (state.brands.isNotEmpty()) {
+          FilterAccordionSection(
+            title = "BRAND",
+            expanded = brandExpanded,
+            badgeCount = if (selectedBrandId != null) 1 else 0,
+            onToggle = { brandExpanded = !brandExpanded },
+          ) {
+            FlowRow(
+              horizontalArrangement = Arrangement.spacedBy(8.dp),
+              verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+              BuildoseFilterPillChip(
+                label = "All Brands",
+                selected = selectedBrandId == null,
+                onClick = { selectedBrandId = null },
+              )
+              state.brands.forEach { brand ->
+                BuildoseFilterPillChip(
+                  label = brand.name,
+                  selected = selectedBrandId == brand.id,
+                  onClick = {
+                    selectedBrandId = if (selectedBrandId == brand.id) null else brand.id
+                  },
+                )
+              }
+            }
+          }
+          HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+        }
+
+        // SORT BY accordion
+        FilterAccordionSection(
+          title = "SORT BY",
+          expanded = sortExpanded,
+          onToggle = { sortExpanded = !sortExpanded },
+        ) {
           FlowRow(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
           ) {
-            BuildoseFilterPillChip(
-              label = "All Brands",
-              selected = selectedBrandId == null,
-              onClick = { selectedBrandId = null },
-            )
-            brands.take(14).forEach { brand ->
+            ProductSortOption.entries.forEach { option ->
               BuildoseFilterPillChip(
-                label = brand.name,
-                selected = selectedBrandId == brand.id,
-                onClick = {
-                  selectedBrandId = if (selectedBrandId == brand.id) null else brand.id
-                },
+                label = option.label,
+                selected = selectedSort == option,
+                onClick = { selectedSort = option },
               )
             }
           }
         }
       }
 
-      Button(
-        onClick = { onApply(selectedSort, selectedBrandId) },
-        shape = CircleShape,
-        modifier = Modifier.fillMaxWidth(),
+      HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f))
+      Row(
+        modifier = Modifier
+          .fillMaxWidth()
+          .padding(horizontal = 20.dp, vertical = 14.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        verticalAlignment = Alignment.CenterVertically,
       ) {
-        Icon(
-          imageVector = Icons.Rounded.Check,
-          contentDescription = null,
-          modifier = Modifier.size(18.dp),
-        )
-        Spacer(modifier = Modifier.width(6.dp))
-        Text("Apply Filters", style = MaterialTheme.typography.labelLarge)
+        OutlinedButton(
+          onClick = onReset,
+          shape = CircleShape,
+          border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+        ) {
+          Text("Reset", style = MaterialTheme.typography.labelLarge)
+        }
+        Button(
+          onClick = {
+            onApply(
+              selectedCategoryId,
+              selectedSubcategoryId,
+              selectedBrandId,
+              selectedSort,
+              selectedSpecFilters,
+              selectedSwatchColors,
+            )
+          },
+          shape = CircleShape,
+          modifier = Modifier.weight(1f),
+        ) {
+          Icon(
+            imageVector = Icons.Rounded.Check,
+            contentDescription = null,
+            modifier = Modifier.size(18.dp),
+          )
+          Spacer(modifier = Modifier.width(6.dp))
+          Text("Apply Filters", style = MaterialTheme.typography.labelLarge)
+        }
       }
     }
   }
 }
 
+@Composable
+private fun FilterAccordionSection(
+  title: String,
+  expanded: Boolean,
+  onToggle: () -> Unit,
+  badgeCount: Int = 0,
+  content: @Composable () -> Unit,
+) {
+  Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    Surface(
+      onClick = onToggle,
+      color = MaterialTheme.colorScheme.surfaceContainerLowest,
+      shape = RoundedCornerShape(8.dp),
+      modifier = Modifier.fillMaxWidth(),
+    ) {
+      Row(
+        modifier = Modifier
+          .fillMaxWidth()
+          .padding(vertical = 4.dp),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically,
+      ) {
+        Row(
+          verticalAlignment = Alignment.CenterVertically,
+          horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+          Text(
+            text = title,
+            style = MaterialTheme.typography.labelMedium,
+            fontWeight = FontWeight.SemiBold,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+          )
+          if (badgeCount > 0) {
+            Text(
+              text = "($badgeCount)",
+              style = MaterialTheme.typography.labelSmall,
+              fontWeight = FontWeight.Bold,
+              color = MaterialTheme.colorScheme.primary,
+            )
+          }
+        }
+        Icon(
+          imageVector = if (expanded) Icons.Rounded.KeyboardArrowUp else Icons.Rounded.KeyboardArrowDown,
+          contentDescription = null,
+          tint = MaterialTheme.colorScheme.onSurfaceVariant,
+          modifier = Modifier.size(18.dp),
+        )
+      }
+    }
+    AnimatedVisibility(
+      visible = expanded,
+      enter = expandVertically() + fadeIn(),
+      exit = shrinkVertically() + fadeOut(),
+    ) {
+      Box(modifier = Modifier.padding(bottom = 4.dp)) {
+        content()
+      }
+    }
+  }
+}
+
+@Composable
+private fun FilterTreeItemRow(
+  label: String,
+  selected: Boolean,
+  onClick: () -> Unit,
+  accentText: Boolean = false,
+) {
+  Surface(
+    onClick = onClick,
+    shape = RoundedCornerShape(8.dp),
+    color = if (selected) {
+      MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.7f)
+    } else {
+      MaterialTheme.colorScheme.surfaceContainerLowest
+    },
+    modifier = Modifier.fillMaxWidth(),
+  ) {
+    Text(
+      text = label,
+      style = MaterialTheme.typography.bodyMedium,
+      fontWeight = if (selected || accentText) FontWeight.SemiBold else FontWeight.Normal,
+      color = if (selected || accentText) {
+        MaterialTheme.colorScheme.primary
+      } else {
+        MaterialTheme.colorScheme.onSurface
+      },
+      modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+    )
+  }
+}
+
+@Composable
+private fun FilterFacetValueRow(
+  label: String,
+  count: Int?,
+  selected: Boolean,
+  onClick: () -> Unit,
+) {
+  Surface(
+    onClick = onClick,
+    shape = RoundedCornerShape(8.dp),
+    color = if (selected) {
+      MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.6f)
+    } else {
+      MaterialTheme.colorScheme.surfaceContainerLowest
+    },
+    modifier = Modifier.fillMaxWidth(),
+  ) {
+    Row(
+      modifier = Modifier
+        .fillMaxWidth()
+        .padding(horizontal = 10.dp, vertical = 8.dp),
+      horizontalArrangement = Arrangement.SpaceBetween,
+      verticalAlignment = Alignment.CenterVertically,
+    ) {
+      Text(
+        text = label,
+        style = MaterialTheme.typography.bodyMedium,
+        fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+        color = if (selected) {
+          MaterialTheme.colorScheme.primary
+        } else {
+          MaterialTheme.colorScheme.onSurface
+        },
+        modifier = Modifier.weight(1f),
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis,
+      )
+      if (count != null) {
+        Text(
+          text = "($count)",
+          style = MaterialTheme.typography.bodySmall,
+          color = if (selected) {
+            MaterialTheme.colorScheme.primary
+          } else {
+            MaterialTheme.colorScheme.onSurfaceVariant
+          },
+          modifier = Modifier.padding(start = 8.dp),
+        )
+      }
+    }
+  }
+}
+
+internal data class CompareProductColumn(
+  val product: ProductItem,
+  val activeSku: ProductSkuOption?,
+  val effectiveSpecs: List<ProductSpecItem>,
+)
+
+internal fun resolveCompareColumns(
+  products: List<ProductItem>,
+  selectedSkuIds: Map<String, String>,
+): List<CompareProductColumn> = products.map { product ->
+  val selectedId = selectedSkuIds[product.id]
+  val activeSku = product.skus.firstOrNull { it.id == selectedId } ?: product.skus.firstOrNull()
+  CompareProductColumn(
+    product = product,
+    activeSku = activeSku,
+    effectiveSpecs = resolveEffectiveSpecs(product.specifications, activeSku),
+  )
+}
+
+internal fun resolveCompareSpecKeys(columns: List<CompareProductColumn>): List<String> =
+  columns.flatMap { col -> col.effectiveSpecs.map { it.name } }.distinct()
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun MaterialComparisonSheet(
   products: List<ProductItem>,
+  selectedSkuIds: Map<String, String>,
+  isLoadingDetails: Boolean,
+  onSelectSku: (productId: String, skuId: String) -> Unit,
   onDismiss: () -> Unit,
   onRemove: (String) -> Unit,
   onOpenProduct: (ProductItem) -> Unit,
 ) {
   val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-  val specKeys = remember(products) {
-    products.flatMap { product -> product.specifications.map { it.name } }.distinct()
+  val haptics = LocalHapticFeedback.current
+  val columns = remember(products, selectedSkuIds) {
+    resolveCompareColumns(products, selectedSkuIds)
+  }
+  val specKeys = remember(columns) {
+    resolveCompareSpecKeys(columns)
   }
 
   ModalBottomSheet(
@@ -1428,17 +2031,24 @@ private fun MaterialComparisonSheet(
         .padding(bottom = 28.dp),
       verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
-      Column {
+      Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Text(
           text = "Side-by-Side Spec Comparison",
           style = MaterialTheme.typography.titleLarge,
           fontWeight = FontWeight.Bold,
         )
         Text(
-          text = "${products.size} architectural materials",
+          text = "${products.size} architectural material${if (products.size == 1) "" else "s"} · Select variant SKU per item",
           style = MaterialTheme.typography.bodySmall,
           color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
+        if (isLoadingDetails) {
+          LinearProgressIndicator(
+            modifier = Modifier
+              .fillMaxWidth()
+              .padding(top = 4.dp),
+          )
+        }
       }
 
       Row(
@@ -1447,17 +2057,25 @@ private fun MaterialComparisonSheet(
           .horizontalScroll(rememberScrollState()),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
       ) {
-        products.forEach { product ->
+        columns.forEach { column ->
+          val product = column.product
+          val activeSku = column.activeSku
+          val effectiveSpecs = column.effectiveSpecs
+          val displayImage = activeSku?.imageUrls?.firstOrNull() ?: product.imageUrls.firstOrNull()
+          val displayPrice = activeSku?.let { "${it.pricePerUnit} / ${it.unit}" }
+            ?: "${product.startingPrice} / ${product.unit}"
+          val displayAvailable = activeSku?.isAvailable ?: product.isAvailable
+
           BuildoseSpecCard(
             onClick = { onOpenProduct(product) },
-            modifier = Modifier.width(210.dp),
+            modifier = Modifier.width(232.dp),
           ) {
             Column(
               modifier = Modifier.padding(14.dp),
               verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
               BuildoseMaterialThumbnail(
-                imageUrl = product.imageUrls.firstOrNull(),
+                imageUrl = displayImage,
                 contentDescription = product.name,
                 fallbackLabel = product.brandName,
                 shape = RoundedCornerShape(10.dp),
@@ -1477,13 +2095,84 @@ private fun MaterialComparisonSheet(
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
               )
-              HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-              CompareFieldRow("Price", "${product.startingPrice} / ${product.unit}")
-              CompareFieldRow("SKUs", "${product.skus.size}")
-              CompareFieldRow("Status", if (product.isAvailable) "Ready" else "Lead Time")
 
-              specKeys.take(6).forEach { specName ->
-                val spec = product.specifications.firstOrNull { it.name == specName }
+              if (product.skus.isNotEmpty()) {
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                  Text(
+                    text = if (product.skus.size > 1) "Variant SKU (${product.skus.size})" else "Variant SKU",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                  )
+                  Row(
+                    modifier = Modifier
+                      .fillMaxWidth()
+                      .horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                  ) {
+                    product.skus.forEachIndexed { idx, sku ->
+                      val isSelected = sku.id == activeSku?.id
+                      val label = sku.variantLabel.ifBlank { sku.skuCode }
+                      Surface(
+                        onClick = {
+                          if (!isSelected) {
+                            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            onSelectSku(product.id, sku.id)
+                          }
+                        },
+                        shape = RoundedCornerShape(8.dp),
+                        color = if (isSelected) {
+                          MaterialTheme.colorScheme.primaryContainer
+                        } else {
+                          MaterialTheme.colorScheme.surfaceContainerLow
+                        },
+                        border = BorderStroke(
+                          width = if (isSelected) 1.5.dp else 1.dp,
+                          color = if (isSelected) {
+                            MaterialTheme.colorScheme.primary
+                          } else {
+                            MaterialTheme.colorScheme.outlineVariant
+                          },
+                        ),
+                      ) {
+                        Row(
+                          modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp),
+                          verticalAlignment = Alignment.CenterVertically,
+                          horizontalArrangement = Arrangement.spacedBy(5.dp),
+                        ) {
+                          if (!sku.swatchColorHex.isNullOrBlank()) {
+                            BuildoseSwatchDot(
+                              hex = sku.swatchColorHex,
+                              fallbackIndex = idx,
+                              size = 10.dp,
+                            )
+                          }
+                          Text(
+                            text = label,
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
+                            color = if (isSelected) {
+                              MaterialTheme.colorScheme.onPrimaryContainer
+                            } else {
+                              MaterialTheme.colorScheme.onSurface
+                            },
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                          )
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+
+              HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+              CompareFieldRow("SKU Code", activeSku?.skuCode ?: "—")
+              CompareFieldRow("Price", displayPrice)
+              CompareFieldRow("Variants", "${product.skus.size}")
+              CompareFieldRow("Status", if (displayAvailable) "Ready" else "Lead Time")
+
+              specKeys.forEach { specName ->
+                val spec = effectiveSpecs.firstOrNull { it.name == specName }
                 val valueText = spec?.let {
                   listOfNotNull(it.value, it.unit).joinToString(" ")
                 } ?: "—"
@@ -1544,15 +2233,19 @@ private fun FacetValuePickerSheet(
           Text("Done")
         }
       }
-      FlowRow(
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
+      val entries = remember(facet) {
+        if (facet.buckets.isNotEmpty()) facet.buckets else facet.values.map { FacetBucket(it, 0) }
+      }
+      Column(
+        modifier = Modifier.verticalScroll(rememberScrollState()),
+        verticalArrangement = Arrangement.spacedBy(4.dp),
       ) {
-        facet.values.forEach { value ->
-          BuildoseFilterPillChip(
-            label = value,
-            selected = value in selectedValues,
-            onClick = { onToggleValue(value) },
+        entries.forEach { bucket ->
+          FilterFacetValueRow(
+            label = bucket.value,
+            count = bucket.count.takeIf { it > 0 },
+            selected = bucket.value in selectedValues,
+            onClick = { onToggleValue(bucket.value) },
           )
         }
       }

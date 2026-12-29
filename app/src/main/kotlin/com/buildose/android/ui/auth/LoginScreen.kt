@@ -72,9 +72,9 @@ fun LoginScreen(
   viewModel: LoginViewModel = viewModel {
     LoginViewModel(BuildoseApplication.getContainer().authRepository)
   },
-  headline: String = "Source structural materials, run dealer RFQs, and track deliveries to site.",
-  promptTitle: String = "Workspace sign-in",
-  promptBody: String = "Authenticate with your Buildose account via OAuth 2.1 with PKCE to access projects, RFQs, and live orders.",
+  headline: String = "Discover architectural materials, request dealer quotes, and track deliveries to site.",
+  promptTitle: String = "Sign in to Buildose",
+  promptBody: String = "Sign in with your Buildose account to manage projects, compare quotes, and follow deliveries.",
   contentBottomPadding: Dp = 0.dp,
   onBack: (() -> Unit)? = null,
   onLoginSuccess: () -> Unit,
@@ -122,9 +122,9 @@ internal fun LoginScreenContent(
   errorMessage: String,
   onLoginClick: () -> Unit,
   modifier: Modifier = Modifier,
-  headline: String = "Source structural materials, run dealer RFQs, and track deliveries to site.",
-  promptTitle: String = "Workspace sign-in",
-  promptBody: String = "Authenticate with your Buildose account via OAuth 2.1 with PKCE to access projects, RFQs, and live orders.",
+  headline: String = "Discover architectural materials, request dealer quotes, and track deliveries to site.",
+  promptTitle: String = "Sign in to Buildose",
+  promptBody: String = "Sign in with your Buildose account to manage projects, compare quotes, and follow deliveries.",
   contentBottomPadding: Dp = 0.dp,
   onBack: (() -> Unit)? = null,
 ) {
@@ -185,9 +185,9 @@ internal fun LoginScreenContent(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
           ) {
-            LoginCapabilityChip(icon = Icons.Rounded.Apartment, label = "Project BOQs")
+            LoginCapabilityChip(icon = Icons.Rounded.Apartment, label = "Material Lists")
             LoginCapabilityChip(icon = Icons.Rounded.RequestQuote, label = "Dealer Quotes")
-            LoginCapabilityChip(icon = Icons.Rounded.LocalShipping, label = "Site POD")
+            LoginCapabilityChip(icon = Icons.Rounded.LocalShipping, label = "Site Deliveries")
           }
         }
       }

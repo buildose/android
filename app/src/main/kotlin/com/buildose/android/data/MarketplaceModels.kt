@@ -104,12 +104,18 @@ data class ProductItem(
   val slug: String? = null,
 )
 
+data class FacetBucket(
+  val value: String,
+  val count: Int,
+)
+
 data class CatalogFacet(
   val key: String,
   val label: String,
   val unit: String? = null,
   val isFilterable: Boolean = true,
   val values: List<String> = emptyList(),
+  val buckets: List<FacetBucket> = emptyList(),
 )
 
 enum class RelatedFilterMode(val label: String) {

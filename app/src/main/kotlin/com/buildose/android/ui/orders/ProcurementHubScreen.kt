@@ -284,7 +284,7 @@ internal fun ProcurementHubContent(
               BuildoseEmptyState(
                 icon = Icons.Rounded.RequestQuote,
                 title = "No RFQs yet",
-                subtitle = "Create an RFQ from your project workspace BOQ to invite dealer quotes.",
+                subtitle = "Request a quote from your project material list to invite dealer pricing.",
                 actionLabel = "Refresh",
                 onActionClick = onRefreshRfqs,
                 modifier = Modifier
@@ -320,7 +320,7 @@ internal fun ProcurementHubContent(
         when (ordersState) {
           is OrdersUiState.Loading -> {
             BuildoseLoadingState(
-              message = "Loading workspace orders...",
+              message = "Loading your orders...",
               modifier = Modifier
                 .padding(innerPadding)
                 .padding(bottom = contentBottomPadding),

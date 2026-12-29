@@ -23,10 +23,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.Logout
 import androidx.compose.material.icons.rounded.Apartment
-import androidx.compose.material.icons.rounded.Api
-import androidx.compose.material.icons.rounded.Badge
 import androidx.compose.material.icons.rounded.CloudOff
-import androidx.compose.material.icons.rounded.Lock
+import androidx.compose.material.icons.rounded.Email
 import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.Phone
 import androidx.compose.material.icons.rounded.Refresh
@@ -53,7 +51,6 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
-import com.buildose.android.BuildConfig
 import com.buildose.android.data.AccountProfile
 import com.buildose.android.di.BuildoseApplication
 import com.buildose.android.ui.components.BuildoseCircleIconButton
@@ -63,7 +60,6 @@ import com.buildose.android.ui.components.BuildoseLoadingState
 import com.buildose.android.ui.components.BuildoseSectionHeader
 import com.buildose.android.ui.components.BuildoseSpecCard
 import com.buildose.android.ui.components.BuildoseStatusBadge
-import com.buildose.android.ui.components.BuildoseTechSpecChip
 import com.buildose.android.ui.components.statusToneFor
 import com.buildose.android.ui.theme.BuildoseAccentDecorative
 import com.buildose.android.ui.theme.BuildoseBandInk
@@ -149,7 +145,7 @@ internal fun AccountScreenContent(
                 overflow = TextOverflow.Ellipsis,
               )
               Text(
-                text = "Workspace & OAuth Session",
+                text = "Your profile & studio details",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
               )
@@ -174,7 +170,7 @@ internal fun AccountScreenContent(
     when (uiState) {
       is AccountUiState.Loading -> {
         BuildoseLoadingState(
-          message = "Loading workspace profile...",
+          message = "Loading your profile...",
           modifier = Modifier
             .padding(innerPadding)
             .padding(bottom = contentBottomPadding),
@@ -267,7 +263,7 @@ internal fun AccountScreenContent(
           }
 
           item(key = "workspace_header") {
-            BuildoseSectionHeader(title = "Workspace & Security")
+            BuildoseSectionHeader(title = "Studio & Contact")
           }
 
           item(key = "workspace_details") {
@@ -276,46 +272,43 @@ internal fun AccountScreenContent(
                 profile.companyName?.let { company ->
                   AccountDetailRow(
                     icon = Icons.Rounded.Apartment,
-                    label = profile.designation ?: "Organization",
+                    label = profile.designation ?: "Studio / Firm",
                     value = listOfNotNull(company, profile.location).joinToString(" · "),
                   )
                   HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
                 }
+                AccountDetailRow(
+                  icon = Icons.Rounded.Email,
+                  label = "Email",
+                  value = profile.email,
+                )
                 profile.phone?.takeIf { it.isNotBlank() }?.let { phone ->
+                  HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
                   AccountDetailRow(
                     icon = Icons.Rounded.Phone,
                     label = "Phone",
                     value = phone,
                   )
+                }
+                if (profile.roles.isNotEmpty()) {
                   HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
-                }
-                AccountDetailRow(
-                  icon = Icons.Rounded.Badge,
-                  label = "Account ID",
-                  value = profile.id,
-                )
-                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
-                AccountDetailRow(
-                  icon = Icons.Rounded.Api,
-                  label = "GraphQL Endpoint",
-                  value = BuildConfig.GRAPHQL_ENDPOINT,
-                )
-                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
-                Row(
-                  modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(vertical = 8.dp),
-                  horizontalArrangement = Arrangement.spacedBy(8.dp),
-                  verticalAlignment = Alignment.CenterVertically,
-                ) {
-                  BuildoseTechSpecChip(label = "OAuth 2.1 + PKCE")
-                  BuildoseTechSpecChip(label = "AES-256 Keystore")
+                  AccountDetailRow(
+                    icon = Icons.Rounded.Person,
+                    label = "Account Type",
+                    value = profile.roles.joinToString(", ") { role ->
+                      role.replace('_', ' ').replaceFirstChar { it.uppercase() }
+                    },
+                  )
                 }
                 HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
                 AccountDetailRow(
-                  icon = Icons.Rounded.Lock,
-                  label = "Token Storage",
-                  value = "DataStore + Tink AEAD (AES-256-GCM)",
+                  icon = Icons.Rounded.VerifiedUser,
+                  label = "Status",
+                  value = when (profile.verificationStatus?.uppercase()) {
+                    "VERIFIED", "ACTIVE" -> "Verified · Signed in securely on this device"
+                    null -> "Active · Signed in securely on this device"
+                    else -> "${profile.verificationStatus.lowercase().replaceFirstChar { it.uppercase() }} · Signed in securely on this device"
+                  },
                 )
               }
             }
